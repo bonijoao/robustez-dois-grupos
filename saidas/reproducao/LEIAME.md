@@ -39,7 +39,7 @@ A reprodução usa β = 1,56 (identificador `lognormal(beta=1.56)`; γ1 = 43,21,
 
 ## Como regenerar
 
-Na raiz do repositório, nesta ordem (a varredura do β precede a reprodução final, que usa o β encontrado; o primeiro `achado3` roda também a varredura com k = 1 e 4 (`--pasta-k`), e a segunda varredura refina a grade em passo 0,01 em torno do mínimo):
+Na raiz do repositório, nesta ordem (a varredura do β precede a reprodução final, que usa o β encontrado; cada `achado3` roda também a varredura com k = 1 e 4 (`--pasta-k`), e a segunda varredura refina a grade em passo 0,01 em torno do mínimo):
 
     uv sync
     uv run python -m robustez2m.cli achado3 --betas 0.1:2.0:0.05 --pasta resultados/varredura_lognormal --pasta-k resultados/varredura_lognormal_k --saida saidas/reproducao --processos 2

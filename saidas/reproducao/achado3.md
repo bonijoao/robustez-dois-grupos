@@ -22,7 +22,7 @@ O mínimo conjunto vem quase todo da Tabela 2: 529,2 dos 534,7 (99%). Por isso �
 
 Sensibilidade do poder em k = 1 e 4 a β: em β = 1,51, Tabela 1 12,4 e Tabela 2 777,7; em β = 1,61, Tabela 1 6,6 e Tabela 2 655,3. A razão SSE da Tabela 2 sobre a da Tabela 1 nesses pontos é 62 e 100.
 
-Os β*, as faixas e as contagens acima vêm dos blocos da varredura. A reprodução final (β arredondado a 2 casas) usa blocos novos, com outra realização de Monte Carlo; suas contagens de concordância, em `LEIAME.md`, podem diferir das da varredura para o mesmo β.
+Os β*, as faixas e as contagens acima (26/30 na Tabela 1 e 23/36 na Tabela 2 em β = 1,56) vêm dos blocos da varredura. A reprodução final usa blocos novos, com outra realização de Monte Carlo (a semente depende do identificador do bloco); suas contagens de concordância para o mesmo β, em `LEIAME.md`, podem diferir das da varredura por ruído de simulação.
 
 - Em β = 1,65 (o valor estimado só pela Tabela 1, mapeamento primário): Tabela 1 SSE 7,6 (24/30), Tabela 2 SSE 993,5 (19/36).
 

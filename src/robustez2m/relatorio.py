@@ -593,7 +593,7 @@ def texto_leiame(comps: dict[str, pd.DataFrame], beta: float | None,
     kk = " --varredura-k resultados/varredura_lognormal_k" if conjunto is not None else ""
     lin += ["## Como regenerar\n",
             "Na raiz do repositório, nesta ordem (a varredura do β precede a reprodução final, "
-            "que usa o β encontrado; o primeiro `achado3` roda também a varredura com k = 1 e 4 "
+            "que usa o β encontrado; cada `achado3` roda também a varredura com k = 1 e 4 "
             "(`--pasta-k`)"
             + (", e a segunda varredura refina a grade em passo 0,01 em torno do mínimo" if janela else "")
             + "):\n",
@@ -866,8 +866,8 @@ def resumo_curva(d: pd.DataFrame, curva: str, r1: pd.DataFrame, r2: pd.DataFrame
             "grade_lo": float(d["beta"].min()), "grade_hi": float(d["beta"].max())}
 
 
-def texto_ajuste(res: dict[str, dict], d: pd.DataFrame, comps_final: dict | None = None,
-                 curto: bool = False) -> list[str]:
+def texto_ajuste(res: dict[str, dict], d: pd.DataFrame,
+                 comps_final: dict | None = None) -> list[str]:
     """Parágrafos sobre o desajuste do modelo e a sensibilidade a β (tudo calculado).
 
     ``res``: {curva: resumo_curva} do mapeamento primário; ``d``: curva conjunta."""
@@ -880,8 +880,8 @@ def texto_ajuste(res: dict[str, dict], d: pd.DataFrame, comps_final: dict | None
     parte_t2 = b["sse"] / j["sse"]
     sens = []
     for dlt in (-0.05, 0.05):
-        l = d.loc[(d["beta"] - (j["beta"] + dlt)).abs().idxmin()]
-        sens.append((l["beta"], l["sse_t1"], l["sse_t2"]))
+        ponto = d.loc[(d["beta"] - (j["beta"] + dlt)).abs().idxmin()]
+        sens.append((ponto["beta"], ponto["sse_t1"], ponto["sse_t2"]))
     sens_txt = "; ".join(f"em β = {br(x)}, Tabela 1 {br(s1, 1)} e Tabela 2 {br(s2, 1)}"
                          for x, s1, s2 in sens)
     razoes = [s2 / s1 for _, s1, s2 in sens]
@@ -1001,10 +1001,12 @@ def gerar_achado3_conjunto(pasta: Path, pasta_k: Path, saida: Path,
                  f"{br(c['sse_t1'], 1)} ({c['n_t1']}/{c['n_cel_t1']} dentro do IC) e a Tabela 2 "
                  f"{br(c['sse_t2'], 1)} ({c['n_t2']}/{c['n_cel_t2']}).")
     t += ["", *[x + "\n" for x in texto_ajuste(res["primario"], cj["primario"])]]
-    t.append("Os β*, as faixas e as contagens acima vêm dos blocos da varredura. A reprodução final "
-             "(β arredondado a 2 casas) usa blocos novos, com outra realização de Monte Carlo; suas "
-             "contagens de concordância, em `LEIAME.md`, podem diferir das da varredura para o "
-             "mesmo β.\n")
+    j = res["primario"]["conjunta"]
+    t.append(f"Os β*, as faixas e as contagens acima ({j['n_t1']}/{j['n_cel_t1']} na Tabela 1 e "
+             f"{j['n_t2']}/{j['n_cel_t2']} na Tabela 2 em β = {br(j['beta'])}) vêm dos blocos da "
+             "varredura. A reprodução final usa blocos novos, com outra realização de Monte Carlo "
+             "(a semente depende do identificador do bloco); suas contagens de concordância para o "
+             "mesmo β, em `LEIAME.md`, podem diferir das da varredura por ruído de simulação.\n")
     # estado em beta = 1,65 (valor anterior), se estiver na grade
     c0 = cj["primario"]
     if (c0["beta"] - 1.65).abs().min() < 1e-9:
