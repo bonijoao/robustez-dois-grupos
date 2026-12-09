@@ -13,17 +13,20 @@ Arquivos:
   O par (5, 60) não consta nas tabelas publicadas (só nas figuras do artigo), então
   as figuras mostram apenas os resultados simulados.
 
-## β provisório
+## β da lognormal (Achado 3)
 
-A população lognormal foi simulada com β = 1,0 (identificador `lognormal(beta=1)`
-nos metadados dos Parquets). Esse valor é provisório; as células lognormais
-devem ser lidas com essa ressalva.
+O artigo não informa o β (desvio-padrão na escala log). Ele foi estimado por varredura
+(`achado3.md`, `achado3.csv`, `achado3.png`): β* = 1,55 no mapeamento primário
+(t(Satt) e t(Glmin) = t agrupado, t(Boot) = Manly) e β* = 1,65 no de sensibilidade
+(Welch, gl mínimo, Manly). A curva é muito plana (SSE dentro de 1,5 x o mínimo para β de
+1,25 a 2,00 no primário), então β* é pouco identificado. A reprodução final usa
+β = 1,55 (identificador `lognormal(beta=1.55)`; γ1 = 41,37, γ2 = 17972,56).
 
 ## Como regenerar
 
-    uv run python -m robustez2m.cli relatorio-reproducao --pasta resultados/reproducao --saida saidas/reproducao
+    uv run python -m robustez2m.cli relatorio-reproducao --pasta resultados/reproducao_final --saida saidas/reproducao
 
-(os resultados em `resultados/reproducao` vêm do subcomando `reproducao`; R = B = 2000.)
+(os resultados em `resultados/reproducao_final` vêm de `reproducao --beta-lognormal 1.55`; R = B = 2000.)
 
 ## Concordância geral (células dentro do IC de 99% do publicado)
 
@@ -31,7 +34,7 @@ devem ser lidas com essa ressalva.
 |---|---|---|
 | normal | 23/30 | 22/36 |
 | exponencial | 22/30 | 16/36 |
-| lognormal (β provisório) | 18/30 | 4/36 |
+| lognormal (β = 1,55) | 26/30 | 28/36 |
 | weibull | 24/30 | 22/36 |
 
 Normal, k = 0: 23 das 30 células simuladas ficam dentro do IC de 99% do valor
@@ -41,6 +44,12 @@ e 1 do t(Boot), em (20,20) a 5% (4,05 contra limite inferior de 4,14).
 Contra os IC nominais fixos [3,82; 6,39] (5%) e [0,52; 1,73] (1%), também são 7 fora,
 mas todas do t(Glmin) (as 6 acima mais (5,5) a 1%, com 0,50), e o t(Boot) em (20,20)
 fica dentro (4,05).
+
+Lognormal, Tabela 1: 26 de 30 dentro do IC (t(Satt) 10/10, t(Glmin) 9/10, t(Boot) 7/10 pelo
+mapeamento padrão dos CSVs). As 4 de fora: t(Boot) em (5,20) a 5% (5,90 contra 3,15), (10,10)
+a 5% (2,50 contra 3,50) e (5,20) a 1% (1,35 contra 0,25), e t(Glmin) em (5,20) a 1% (0,00 contra 0,05).
+Tabela 2: 28 de 36; as 8 de fora (k = 1 salvo indicação): t(Satt) (20,20) 5%; t(Boot) (20,20) 5%,
+(5,20) 5%, (5,5) 1%, (5,20) 1% e (5,5) 1% com k = 4; t(Glmin) (5,5) 1% e (5,20) 1%.
 
 ## Achado 5: Tabela 2, normal, (5,5), k = 4, α = 1%
 

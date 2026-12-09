@@ -72,3 +72,24 @@ def test_sinais_n1_igual_conta_sinais_e_dominancia():
     assert (r["sim_ge"], r["n_sim"], r["min_le"]) == (3, 3, 3)
     assert abs(r["p_sinal"] - 0.5) < 1e-9
     assert r["ks"] == [0, 1, 4]
+
+
+def test_discrepancia_lognormal_zero_na_varredura_identica_a_tabela():
+    pub = pd.DataFrame([
+        {"n1": 5, "n2": 5, "k": 0, "dist": "lognormal", "alfa": a, "coluna": c, "valor": v}
+        for a, base in [(0.05, 8.0), (0.01, 3.0)]
+        for c, v in [("t_satt", base), ("t_glmin", base + 1), ("t_boot", base + 2)]
+    ])
+    mapa = {"t_satt": "t_clas", "t_glmin": "t_clas", "t_boot": "manly"}
+    inv = {"t_satt": "t_clas", "t_glmin": "t_clas", "t_boot": "manly"}
+    certa = [{"dist": "lognormal", "populacao": "lognormal(beta=0.5)", "n1": 5, "n2": 5, "k": 0,
+              "alfa": r.alfa, "teste": inv[r.coluna], "taxa": r.valor}
+             for r in pub.itertuples() if r.coluna != "t_glmin"]
+    errada = [dict(x, populacao="lognormal(beta=1)", taxa=x["taxa"] + 20) for x in certa]
+    pub2 = pub[pub.coluna != "t_glmin"]
+    r = relatorio.discrepancia_lognormal(pd.DataFrame(certa + errada), pub2, mapa)
+    assert len(r) == 2
+    a = r[r.beta == 0.5].iloc[0]
+    b = r[r.beta == 1.0].iloc[0]
+    assert a.sse == 0 and a.n_concorda == 4
+    assert b.sse > 0 and b.n_concorda == 0

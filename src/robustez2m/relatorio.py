@@ -325,9 +325,106 @@ def gerar(pasta: Path, saida: Path) -> None:
         comp = comparar(resumo, pub)
         comp.to_csv(saida / f"{nome}.csv", index=False)
         cab = (f"<!-- populacoes simuladas: {', '.join(populacoes)}; "
-               "beta da lognormal provisorio -->\n\n"
+               "beta da lognormal estimado (achado 3) -->\n\n"
                "Formato da celula: simulado (publicado); * = fora do IC de 99% "
                "(Clopper-Pearson) do valor publicado.\n\n")
         (saida / f"{nome}.md").write_text(cab + tabela_formato_artigo(comp), encoding="utf-8")
     figura1(resumo, saida / "figura1.png")
     figura2(resumo, saida / "figura2.png")
+
+
+MAPA_PRIMARIO = {"t_satt": "t_clas", "t_glmin": "t_clas", "t_boot": "manly"}
+MAPA_SENSIBILIDADE = {"t_satt": "t_satt", "t_glmin": "t_min", "t_boot": "manly"}
+
+
+def _beta_de(populacao: str) -> float:
+    return float(populacao.split("beta=")[1].rstrip(")"))
+
+
+def discrepancia_lognormal(resumo: pd.DataFrame, tabela1: pd.DataFrame,
+                           mapa: dict[str, str]) -> pd.DataFrame:
+    """Uma linha por beta: soma dos quadrados das discrepancias (p.p.) e celulas dentro do IC."""
+    pub = tabela1[tabela1["dist"] == "lognormal"]
+    linhas = []
+    for pop, r in resumo[resumo["dist"] == "lognormal"].groupby("populacao"):
+        c = comparar(r, pub, mapa)
+        linhas.append({"beta": _beta_de(pop), "sse": float((c["discrepancia"] ** 2).sum()),
+                       "n_concorda": int(c["concorda"].sum()), "n_celulas": len(c)})
+    return pd.DataFrame(linhas).sort_values("beta").reset_index(drop=True)
+
+
+def _faixa_plana(d: pd.DataFrame, fator: float = 1.5) -> tuple[float, float]:
+    ok = d[d["sse"] <= fator * d["sse"].min()]["beta"]
+    return float(ok.min()), float(ok.max())
+
+
+def gerar_achado3(pasta: Path, saida: Path,
+                  mapas: dict[str, dict[str, str]] | None = None) -> dict:
+    """Escreve achado3.csv/png/md; devolve {nome_do_mapa: linha do minimo}."""
+    from .geradores import LogNormal
+
+    mapas = mapas or {"primario": MAPA_PRIMARIO, "sensibilidade": MAPA_SENSIBILIDADE}
+    saida = Path(saida)
+    saida.mkdir(parents=True, exist_ok=True)
+    resumo = analise.resumir(execucao.ler(pasta))
+    t1 = referencia.tabela1()
+    curvas = {}
+    for nome, mapa in mapas.items():
+        d = discrepancia_lognormal(resumo, t1, mapa)
+        d.insert(0, "mapa", nome)
+        curvas[nome] = d
+    pd.concat(curvas.values(), ignore_index=True).to_csv(saida / "achado3.csv", index=False)
+
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    minimos = {}
+    for (nome, d), cor in zip(curvas.items(), ("C0", "C1")):
+        m = d.loc[d["sse"].idxmin()]
+        minimos[nome] = m
+        ax.plot(d["beta"], d["sse"], marker="o", ms=3, color=cor,
+                label=f"{nome} ({', '.join(f'{k}->{v}' for k, v in mapas[nome].items())})")
+        ax.plot([m["beta"]], [m["sse"]], marker="*", ms=14, color=cor, mec="k")
+    ax.set_yscale("log")
+    ax.set_xlabel("beta (desvio-padrao na escala log)")
+    ax.set_ylabel("SSE (p.p.^2), Tabela 1 lognormal")
+    ax.legend(fontsize=7)
+    fig.tight_layout()
+    fig.savefig(saida / "achado3.png", dpi=150)
+    plt.close(fig)
+
+    def br(x, d=2):
+        return f"{x:.{d}f}".replace(".", ",")
+    t = ["# Achado 3: beta da lognormal por engenharia reversa\n",
+         "Por invariância de posição e escala, só o parâmetro de forma β (desvio-padrão na "
+         "escala log) importa; o artigo não o informa. Variamos β em "
+         f"{br(curvas['primario']['beta'].min())} a {br(curvas['primario']['beta'].max())} "
+         f"({len(curvas['primario'])} valores), com k = 0, R = B = 2000, nas cinco combinações "
+         "da Tabela 1, e comparamos as 30 células lognormais (5 combinações x 2 níveis x 3 "
+         "colunas). SSE = soma dos quadrados das discrepâncias simulado menos publicado, em p.p.\n",
+         "| Mapeamento | Colunas publicadas -> teste simulado | β* | SSE mínimo | Dentro do IC em β* | γ1 | γ2 | β com SSE ≤ 1,5 x mínimo |",
+         "|---|---|---|---|---|---|---|---|"]
+    for nome, m in minimos.items():
+        g = LogNormal(float(m["beta"]))
+        lo, hi = _faixa_plana(curvas[nome])
+        mp = "; ".join(f"{k} -> {v}" for k, v in mapas[nome].items())
+        t.append(f"| {nome} | {mp} | {br(m['beta'])} | {br(m['sse'], 1)} | "
+                 f"{int(m['n_concorda'])}/{int(m['n_celulas'])} | {br(g.assimetria)} | "
+                 f"{br(g.curtose)} | {br(lo)} a {br(hi)} |")
+    g0 = LogNormal(0.0998)
+    t.append("")
+    for nome, m in minimos.items():
+        d = curvas[nome]
+        lo, hi = _faixa_plana(d)
+        n_in = int(((d["sse"] <= 1.5 * d["sse"].min())).sum())
+        sse_ref = d.loc[(d["beta"] - 0.10).abs().idxmin()]
+        t.append(f"- **{nome}**: β* = {br(m['beta'])}, SSE = {br(m['sse'], 1)}; "
+                 f"{n_in} dos {len(d)} valores da grade ficam com SSE ≤ 1,5 x mínimo, na faixa "
+                 f"[{br(lo)}; {br(hi)}]. Em β = {br(sse_ref['beta'])} o SSE é {br(sse_ref['sse'], 1)} "
+                 f"({int(sse_ref['n_concorda'])}/{int(sse_ref['n_celulas'])} dentro do IC).")
+    t += ["",
+          "## Contraste com a leitura literal de CV = 10%\n",
+          "Se a lognormal tivesse coeficiente de variação 10% (σ/μ = 0,1), β ≈ 0,0998 e a "
+          f"assimetria seria γ1 = {br(g0.assimetria)} (γ2 = {br(g0.curtose)}), quase simétrica. "
+          "A varredura mostra que as taxas de rejeição publicadas pedem uma população bem mais "
+          "assimétrica, com os γ1 e γ2 de β* na tabela acima.\n"]
+    (saida / "achado3.md").write_text("\n".join(t), encoding="utf-8")
+    return minimos

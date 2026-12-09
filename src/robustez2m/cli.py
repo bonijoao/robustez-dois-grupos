@@ -21,7 +21,22 @@ def main(argv=None) -> None:
     a4 = sub.add_parser("achado4", help="a quem pertencem as colunas t(Satt) e t(Glmin)")
     a4.add_argument("--pasta", type=Path, default=Path("resultados/reproducao"))
     a4.add_argument("--saida", type=Path, default=Path("saidas/reproducao"))
+    a3 = sub.add_parser("achado3", help="varredura do beta da lognormal contra a Tabela 1")
+    a3.add_argument("--betas", default="0.1:1.5:0.05", help="inicio:fim:passo")
+    a3.add_argument("--processos", type=int, default=2)
+    a3.add_argument("--pasta", type=Path, default=Path("resultados/varredura_lognormal"))
+    a3.add_argument("--saida", type=Path, default=Path("saidas/reproducao"))
+    a3.add_argument("--n-rep", type=int, default=2000)
+    a3.add_argument("--B", type=int, default=2000)
     a = ap.parse_args(argv)
+    if a.comando == "achado3":
+        ini, fim, passo = (float(x) for x in a.betas.split(":"))
+        betas = [round(ini + i * passo, 4) for i in range(int(round((fim - ini) / passo)) + 1)]
+        combs = [(5, 20), (5, 5), (10, 10), (20, 20), (60, 60)]
+        execucao.executar(cenarios.varredura_lognormal(betas, combs, a.n_rep, a.B),
+                          a.pasta, a.processos)
+        relatorio.gerar_achado3(a.pasta, a.saida)
+        return
     if a.comando == "achado4":
         relatorio.gerar_achado4(a.pasta, a.saida)
         return
