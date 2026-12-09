@@ -22,7 +22,7 @@ def main(argv=None) -> None:
     a4.add_argument("--pasta", type=Path, default=Path("resultados/reproducao"))
     a4.add_argument("--saida", type=Path, default=Path("saidas/reproducao"))
     a3 = sub.add_parser("achado3", help="varredura do beta da lognormal contra a Tabela 1")
-    a3.add_argument("--betas", default="0.1:1.5:0.05", help="inicio:fim:passo")
+    a3.add_argument("--betas", default="0.1:2.0:0.05", help="inicio:fim:passo")
     a3.add_argument("--processos", type=int, default=2)
     a3.add_argument("--pasta", type=Path, default=Path("resultados/varredura_lognormal"))
     a3.add_argument("--saida", type=Path, default=Path("saidas/reproducao"))

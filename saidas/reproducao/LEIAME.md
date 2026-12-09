@@ -19,7 +19,8 @@ O artigo não informa o β (desvio-padrão na escala log). Ele foi estimado por 
 (`achado3.md`, `achado3.csv`, `achado3.png`): β* = 1,55 no mapeamento primário
 (t(Satt) e t(Glmin) = t agrupado, t(Boot) = Manly) e β* = 1,65 no de sensibilidade
 (Welch, gl mínimo, Manly). A curva é muito plana (SSE dentro de 1,5 x o mínimo para β de
-1,25 a 2,00 no primário), então β* é pouco identificado. A reprodução final usa
+1,25 a 2,00 no primário; 2,00 é o fim da grade, então a faixa não é limitada por cima), então
+β* é pouco identificado; a curva de SSE do mapeamento primário é ruidosa e não monótona (`achado3.md`). A reprodução final usa
 β = 1,55 (identificador `lognormal(beta=1.55)`; γ1 = 41,37, γ2 = 17972,56).
 
 ## Como regenerar
@@ -45,7 +46,9 @@ Contra os IC nominais fixos [3,82; 6,39] (5%) e [0,52; 1,73] (1%), também são 
 mas todas do t(Glmin) (as 6 acima mais (5,5) a 1%, com 0,50), e o t(Boot) em (20,20)
 fica dentro (4,05).
 
-Lognormal, Tabela 1: 26 de 30 dentro do IC (t(Satt) 10/10, t(Glmin) 9/10, t(Boot) 7/10 pelo
+Lognormal, Tabela 1: 26 de 30 dentro do IC com o mapeamento padrão dos CSVs (t(Satt) = Welch,
+t(Glmin) = gl mínimo, t(Boot) = Manly); no mapeamento primário da varredura (`achado3.md`), em β = 1,55,
+são 23 de 30 (outros blocos de Monte Carlo, outro mapeamento) (t(Satt) 10/10, t(Glmin) 9/10, t(Boot) 7/10 pelo
 mapeamento padrão dos CSVs). As 4 de fora: t(Boot) em (5,20) a 5% (5,90 contra 3,15), (10,10)
 a 5% (2,50 contra 3,50) e (5,20) a 1% (1,35 contra 0,25), e t(Glmin) em (5,20) a 1% (0,00 contra 0,05).
 Tabela 2: 28 de 36; as 8 de fora (k = 1 salvo indicação): t(Satt) (20,20) 5%; t(Boot) (20,20) 5%,

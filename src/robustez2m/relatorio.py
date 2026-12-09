@@ -411,6 +411,25 @@ def gerar_achado3(pasta: Path, saida: Path,
                  f"{br(g.curtose)} | {br(lo)} a {br(hi)} |")
     g0 = LogNormal(0.0998)
     t.append("")
+    for nome, d in curvas.items():
+        lo, hi = _faixa_plana(d)
+        if hi >= d["beta"].max() - 1e-9:
+            t.append(f"- Nota ({nome}): o limite superior {br(hi)} é o fim da grade, não um "
+                     "limite da curva; a faixa com SSE ≤ 1,5 x mínimo não é limitada por cima.")
+    dp = curvas["primario"]
+    dif = dp["sse"].diff().dropna()
+    t.append(f"- No mapeamento primário β* é pouco identificado: a curva de SSE é ruidosa e "
+             f"não monótona ({int((dif > 0).sum())} subidas e {int((dif < 0).sum())} descidas "
+             f"entre valores vizinhos da grade) e, em β = {br(dp['beta'].max())}, o SSE é "
+             f"{br(dp['sse'].iloc[-1], 1)}, perto do mínimo de {br(minimos['primario']['sse'], 1)}.")
+    mp = minimos["primario"]
+    cp = comparar(resumo[resumo["populacao"] == f"lognormal(beta={mp['beta']:g})"], t1, MAPA_PADRAO)
+    t.append(f"- Concordância em β* = {br(mp['beta'])}: {int(mp['n_concorda'])}/{int(mp['n_celulas'])} "
+             f"células da Tabela 1 com o mapeamento primário (t(Satt) e t(Glmin) = t agrupado) e "
+             f"{int(cp['concorda'].sum())}/{len(cp)} com o mapeamento padrão dos CSVs de "
+             "`tabela1.csv` (t(Satt) = Welch, t(Glmin) = gl mínimo), ambos nos blocos da varredura; "
+             "a reprodução final (outros blocos, mesma β) dá 26/30 com o mapeamento padrão, "
+             "diferença de Monte Carlo.")
     for nome, m in minimos.items():
         d = curvas[nome]
         lo, hi = _faixa_plana(d)
@@ -418,7 +437,8 @@ def gerar_achado3(pasta: Path, saida: Path,
         sse_ref = d.loc[(d["beta"] - 0.10).abs().idxmin()]
         t.append(f"- **{nome}**: β* = {br(m['beta'])}, SSE = {br(m['sse'], 1)}; "
                  f"{n_in} dos {len(d)} valores da grade ficam com SSE ≤ 1,5 x mínimo, na faixa "
-                 f"[{br(lo)}; {br(hi)}]. Em β = {br(sse_ref['beta'])} o SSE é {br(sse_ref['sse'], 1)} "
+                 f"[{br(lo)}; {br(hi)}]" + (" (limite superior = fim da grade)" if hi >= d["beta"].max() - 1e-9 else "") +
+                 f". Em β = {br(sse_ref['beta'])} o SSE é {br(sse_ref['sse'], 1)} "
                  f"({int(sse_ref['n_concorda'])}/{int(sse_ref['n_celulas'])} dentro do IC).")
     t += ["",
           "## Contraste com a leitura literal de CV = 10%\n",
