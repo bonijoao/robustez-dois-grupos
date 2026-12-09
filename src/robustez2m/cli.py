@@ -18,7 +18,13 @@ def main(argv=None) -> None:
     rel = sub.add_parser("relatorio-reproducao", help="tabelas e figuras da reprodução")
     rel.add_argument("--pasta", type=Path, default=Path("resultados/reproducao"))
     rel.add_argument("--saida", type=Path, default=Path("saidas/reproducao"))
+    a4 = sub.add_parser("achado4", help="a quem pertencem as colunas t(Satt) e t(Glmin)")
+    a4.add_argument("--pasta", type=Path, default=Path("resultados/reproducao"))
+    a4.add_argument("--saida", type=Path, default=Path("saidas/reproducao"))
     a = ap.parse_args(argv)
+    if a.comando == "achado4":
+        relatorio.gerar_achado4(a.pasta, a.saida)
+        return
     if a.comando == "relatorio-reproducao":
         relatorio.gerar(a.pasta, a.saida)
         return

@@ -34,3 +34,24 @@ def test_tabela_formato_artigo_celula_e_asterisco():
     c = relatorio.comparar(resumo, pub, {"t_satt": "t_satt"})
     md = relatorio.tabela_formato_artigo(c)
     assert "72.0 (15.6)*" in md
+
+
+def test_identificar_colunas_acha_candidato_exato():
+    linhas, pubs = [], []
+    for n1, n2 in [(5, 5), (5, 20)]:
+        for alfa, base in [(0.05, 20.0), (0.01, 8.0)]:
+            for t, taxa in [("t_clas", base), ("t_satt", base + 3), ("t_min", base - 3)]:
+                linhas.append({"dist": "normal", "n1": n1, "n2": n2, "k": 1, "alfa": alfa,
+                               "teste": t, "taxa": taxa})
+            pubs.append({"n1": n1, "n2": n2, "k": 1, "dist": "normal", "alfa": alfa,
+                         "coluna": "t_glmin", "valor": base})
+    pubs.append({"n1": 5, "n2": 5, "k": 1, "dist": "lognormal", "alfa": 0.05,
+                 "coluna": "t_glmin", "valor": 50.0})
+    r = relatorio.identificar_colunas(pd.DataFrame(linhas), pd.DataFrame(pubs),
+                                      colunas=("t_glmin",))
+    assert len(r) == 3
+    g = r[(r.coluna == "t_glmin") & (r.candidato == "t_clas")].iloc[0]
+    assert g.n_celulas == 4 and g.n_concorda == 4 and g.rmse == 0 and g.vies == 0
+    for c in ("t_satt", "t_min"):
+        o = r[r.candidato == c].iloc[0]
+        assert o.n_concorda < 4 and abs(o.rmse - 3) < 1e-9
