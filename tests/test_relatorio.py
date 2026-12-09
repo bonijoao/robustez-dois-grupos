@@ -93,3 +93,23 @@ def test_discrepancia_lognormal_zero_na_varredura_identica_a_tabela():
     b = r[r.beta == 1.0].iloc[0]
     assert a.sse == 0 and a.n_concorda == 4
     assert b.sse > 0 and b.n_concorda == 0
+
+
+def test_mapas_primario_nominal_e_alternativo_agrupado():
+    assert relatorio.MAPA_PRIMARIO == {"t_satt": "t_satt", "t_glmin": "t_min", "t_boot": "manly"}
+    assert relatorio.MAPA_PADRAO == relatorio.MAPA_PRIMARIO
+    assert relatorio.MAPA_ALTERNATIVO == {"t_satt": "t_clas", "t_glmin": "t_clas",
+                                          "t_boot": "manly"}
+
+
+def test_base_concordancia_e_piso_de_ruido():
+    assert abs(relatorio.base_concordancia() - 0.931) < 0.002
+    comp = pd.DataFrame({"simulado": [5.0, 5.0], "publicado": [5.0, 5.0]})
+    # 2 * 0,05 * 0,95 / 2000 * 1e4 por celula
+    assert abs(relatorio.piso_ruido(comp) - 2 * 2 * 0.05 * 0.95 / 2000 * 1e4) < 1e-9
+
+
+def test_cli_exige_beta_lognormal():
+    from robustez2m import cli
+    with pytest.raises(SystemExit):
+        cli.main(["reproducao", "--processos", "1"])

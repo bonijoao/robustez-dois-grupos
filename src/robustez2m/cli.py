@@ -11,13 +11,16 @@ def main(argv=None) -> None:
     sub = ap.add_subparsers(dest="comando", required=True)
     rep = sub.add_parser("reproducao", help="24 blocos da reprodução do artigo")
     rep.add_argument("--processos", type=int, default=2)
-    rep.add_argument("--beta-lognormal", type=float, default=1.0)
+    rep.add_argument("--beta-lognormal", type=float, required=True,
+                     help="beta (desvio-padrao na escala log) da lognormal; obtido no achado3")
     rep.add_argument("--pasta", type=Path, default=Path("resultados/reproducao"))
     rep.add_argument("--n-rep", type=int, default=2000)
     rep.add_argument("--B", type=int, default=2000)
     rel = sub.add_parser("relatorio-reproducao", help="tabelas e figuras da reprodução")
     rel.add_argument("--pasta", type=Path, default=Path("resultados/reproducao"))
     rel.add_argument("--saida", type=Path, default=Path("saidas/reproducao"))
+    rel.add_argument("--varredura", type=Path, default=Path("resultados/varredura_lognormal"),
+                     help="pasta da varredura do beta (achado3), resumida no LEIAME se existir")
     a4 = sub.add_parser("achado4", help="a quem pertencem as colunas t(Satt) e t(Glmin)")
     a4.add_argument("--pasta", type=Path, default=Path("resultados/reproducao"))
     a4.add_argument("--saida", type=Path, default=Path("saidas/reproducao"))
@@ -41,7 +44,7 @@ def main(argv=None) -> None:
         relatorio.gerar_achado4(a.pasta, a.saida)
         return
     if a.comando == "relatorio-reproducao":
-        relatorio.gerar(a.pasta, a.saida)
+        relatorio.gerar(a.pasta, a.saida, a.varredura)
         return
     blocos = cenarios.reproducao_artigo(a.beta_lognormal, a.n_rep, a.B)
     execucao.executar(blocos, a.pasta, a.processos)

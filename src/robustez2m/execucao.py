@@ -69,8 +69,11 @@ def executar(blocos: list[Bloco], pasta: Path, processos: int) -> None:
 
 
 def ler(pasta: Path) -> pd.DataFrame:
+    arquivos = sorted(Path(pasta).glob("bloco_*.parquet"))
+    if not arquivos:
+        raise FileNotFoundError(f"nenhum bloco em {pasta}")
     partes = []
-    for arq in sorted(Path(pasta).glob("bloco_*.parquet")):
+    for arq in arquivos:
         meta = {k.decode(): json.loads(v) for k, v in pq.read_schema(arq).metadata.items()
                 if k.decode() in {"bloco_id", "populacao", "nome", "n1", "n2"}}
         df = pd.read_parquet(arq)

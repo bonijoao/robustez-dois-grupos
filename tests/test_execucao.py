@@ -38,3 +38,12 @@ def test_ler_acrescenta_colunas_e_analise_consome(tmp_path):
     assert set(df.dist) == {"normal", "weibull"}
     assert set(df.populacao) == {"normal", "weibull(forma=2)"}
     assert len(analise.resumir(df)) > 0
+
+
+def test_ler_pasta_vazia_ou_sem_parquets_erra_com_mensagem(tmp_path):
+    import pytest
+    with pytest.raises(FileNotFoundError, match="nenhum bloco em"):
+        execucao.ler(tmp_path)
+    (tmp_path / "outro.txt").write_text("x")
+    with pytest.raises(FileNotFoundError, match="nenhum bloco em"):
+        execucao.ler(tmp_path)

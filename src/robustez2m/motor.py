@@ -14,6 +14,13 @@ def executar_bloco(bloco: Bloco, escala: float = 1.0) -> pd.DataFrame:
 
     ``escala`` só existe para verificar a equivariância de escala (Achado 2):
     reescala x1 e x2 e aplica o deslocamento nas unidades reescaladas.
+
+    Contrato do fluxo de números aleatórios: um único ``Generator``, semeado pelo
+    identificador do bloco, é consumido nesta ordem: (1) ``x1``, (2) ``x2`` e (3) a
+    distribuição nula do Manly (``dist_nula_manly``). Mudar essa ordem, ou inserir qualquer
+    sorteio antes do passo 3, altera todos os resultados já gerados. Testes novos com
+    reamostragem (fase 2) devem usar fluxos filhos próprios (``SeedSequence.spawn``) e
+    nunca o ``rng`` deste bloco.
     """
     rng = np.random.default_rng(semente_do_bloco(bloco.id))
     R, n1, n2, pop = bloco.n_rep, bloco.n1, bloco.n2, bloco.pop

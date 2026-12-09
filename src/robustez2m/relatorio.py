@@ -7,16 +7,61 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
-from scipy.stats import binomtest  # noqa: E402
+from math import sqrt  # noqa: E402
+
+from scipy.stats import binomtest, norm  # noqa: E402
 
 from . import analise, execucao, referencia  # noqa: E402
 
-MAPA_PADRAO = {"t_satt": "t_satt", "t_glmin": "t_min", "t_boot": "manly"}
+# Mapeamento nominal (primário): cada coluna publicada vai ao teste de mesmo nome.
+MAPA_PRIMARIO = {"t_satt": "t_satt", "t_glmin": "t_min", "t_boot": "manly"}
+# Mapeamento alternativo: t(Satt) e t(Glmin) = t agrupado (hipótese da especificação).
+MAPA_ALTERNATIVO = {"t_satt": "t_clas", "t_glmin": "t_clas", "t_boot": "manly"}
+MAPA_PADRAO = MAPA_PRIMARIO
 ORDEM_DIST = ["normal", "exponencial", "lognormal", "weibull"]
 N_REP_ARTIGO = 2000
 LIMITE_INCOERENTE = 10.0
 _ROTULO = {"t_satt": "t(Satt)", "t_glmin": "t(Glmin)", "t_boot": "t(Boot)",
            "t_min": "t(Glmin)", "manly": "t(Boot)"}
+
+
+def br(x: float, d: int = 2) -> str:
+    """Número com vírgula decimal (para a prosa dos relatórios)."""
+    return f"{x:.{d}f}".replace(".", ",")
+
+
+def brs(x: float, d: int = 2) -> str:
+    """Como ``br``, com sinal explícito."""
+    return f"{x:+.{d}f}".replace(".", ",")
+
+
+def base_concordancia(conf: float = 0.99) -> float:
+    """Fração esperada de células dentro do IC do *publicado* quando as taxas verdadeiras
+    são idênticas: a diferença de duas estimativas independentes tem desvio sqrt(2) vezes
+    o de uma, logo P(|Z| < z/sqrt(2)) com z o quantil bilateral do IC."""
+    z = float(norm.ppf(1 - (1 - conf) / 2))
+    return float(2 * norm.cdf(z / sqrt(2)) - 1)
+
+
+def texto_base_concordancia(n: int | None = None, conf: float = 0.99) -> str:
+    """Parágrafo da linha de base de concordância (números calculados)."""
+    z = float(norm.ppf(1 - (1 - conf) / 2))
+    b = base_concordancia(conf)
+    esperado = f", ou seja, cerca de {br(b * n, 1)} de {n} células" if n else ""
+    return (f"Linha de base: o critério confronta o valor simulado apenas com o IC de "
+            f"{conf:.0%} do valor publicado. Mesmo com taxas verdadeiras idênticas, a diferença "
+            f"entre duas estimativas independentes tem desvio √2 vezes o de uma, e só cerca de "
+            f"{br(100 * b, 1)}% das células cairia dentro do IC (|Z| < {br(z, 3)}/√2)"
+            f"{esperado}. Uma concordância de {br(100 * b, 0)}% é, portanto, o esperado de "
+            "uma reprodução exata, não 100%.")
+
+
+def piso_ruido(comp: pd.DataFrame, n_rep: int = N_REP_ARTIGO) -> float:
+    """E[SSE] (p.p.^2) sob taxas verdadeiras iguais: soma das variâncias binomiais do
+    simulado e do publicado (ambos com ``n_rep`` repetições), com p estimado pela média
+    entre simulado e publicado em cada célula."""
+    p = ((comp["simulado"] + comp["publicado"]) / 200).clip(0, 1)
+    return float((2 * p * (1 - p) / n_rep * 1e4).sum())
 
 
 def comparar(resumo: pd.DataFrame, publicado: pd.DataFrame,
@@ -176,6 +221,20 @@ def achado4(resumo: pd.DataFrame, publicado: pd.DataFrame,
                       for s in SUBCONJUNTOS], ignore_index=True)
 
 
+def evidencia_lognormal(resumo: pd.DataFrame, tabela1: pd.DataFrame) -> pd.DataFrame:
+    """Células lognormais da Tabela 1 (k = 0) por coluna publicada x candidato:
+    células dentro do IC e SSE (p.p.^2). Não entra na identificação do Achado 4."""
+    pub = tabela1[tabela1["dist"] == "lognormal"]
+    linhas = []
+    for col in ("t_satt", "t_glmin"):
+        for cand in ("t_clas", "t_satt", "t_min"):
+            c = comparar(resumo, pub[pub["coluna"] == col], {col: cand})
+            linhas.append({"coluna": col, "candidato": cand, "n_celulas": len(c),
+                           "n_concorda": int(c["concorda"].sum()),
+                           "sse": float((c["discrepancia"] ** 2).sum())})
+    return pd.DataFrame(linhas)
+
+
 def gerar_achado4(pasta: Path, saida: Path) -> pd.DataFrame:
     """Escreve ``achado4.csv`` e ``achado4.md`` (Tabelas 1 e 2 reunidas, sem lognormal)."""
     saida = Path(saida)
@@ -189,8 +248,12 @@ def gerar_achado4(pasta: Path, saida: Path) -> pd.DataFrame:
     sem.insert(0, "amostra", "sem celulas incoerentes")
     res = pd.concat([res, sem], ignore_index=True)
     res.to_csv(saida / "achado4.csv", index=False)
+    ev = evidencia_lognormal(resumo, referencia.tabela1())
+    pops = sorted(resumo.loc[resumo["dist"] == "lognormal", "populacao"].unique())
     (saida / "achado4.md").write_text(
-        texto_achado4(res, inc, sinais_n1_igual(resumo, pub), LIMITE_INCOERENTE), encoding="utf-8")
+        texto_achado4(res, inc, sinais_n1_igual(resumo, pub), LIMITE_INCOERENTE,
+                      evidencia=ev, beta=_beta_de(pops[0]) if len(pops) == 1 else None),
+        encoding="utf-8")
     return res
 
 
@@ -243,34 +306,68 @@ def _melhor(df: pd.DataFrame, coluna: str, sub: str) -> pd.Series:
     return d.sort_values(["n_concorda", "rmse"], ascending=[False, True]).iloc[0]
 
 
+def _texto_evidencia_lognormal(ev: pd.DataFrame | None, beta: float | None) -> list[str]:
+    if ev is None or ev.empty:
+        return []
+    rot = {"t_clas": "t agrupado", "t_satt": "Welch", "t_min": "gl mínimo"}
+    n = int(ev["n_celulas"].iloc[0])
+    cel = []
+    for col, nome in (("t_satt", "t(Satt)"), ("t_glmin", "t(Glmin)")):
+        d = ev[ev["coluna"] == col]
+        cel.append(f"{nome}: " + ", ".join(
+            f"{rot[r.candidato]} {r.n_concorda}/{r.n_celulas} (SSE {br(r.sse, 1)})"
+            for r in d.itertuples()))
+    nom = ev[((ev.coluna == "t_satt") & (ev.candidato == "t_satt"))
+             | ((ev.coluna == "t_glmin") & (ev.candidato == "t_min"))]
+    poo = ev[ev.candidato == "t_clas"]
+    onde = f" (β = {br(beta)})" if beta is not None else ""
+    return ["### Evidência da lognormal (fora da identificação)\n",
+            f"As {n} células lognormais por coluna da Tabela 1{onde}, excluídas acima, dão "
+            + "; ".join(cel) + ". "
+            f"Somando as duas colunas, o pareamento nominal (t(Satt) = Welch, t(Glmin) = gl "
+            f"mínimo) soma {int(nom.n_concorda.sum())}/{int(nom.n_celulas.sum())} células e "
+            f"SSE {br(nom.sse.sum(), 1)}; o pareamento agrupado (ambas = t agrupado) soma "
+            f"{int(poo.n_concorda.sum())}/{int(poo.n_celulas.sum())} e SSE "
+            f"{br(poo.sse.sum(), 1)}. A lognormal favorece o pareamento "
+            f"{'nominal' if nom.sse.sum() < poo.sse.sum() else 'agrupado'} (menor SSE). Ressalva: "
+            "o β foi ajustado sob o mapeamento nominal, o que o favorece de partida; a "
+            "comparação é feita em blocos de Monte Carlo diferentes dos da varredura."]
+
+
 def texto_achado4(res: pd.DataFrame, inc: list, sinais: dict,
-                  limite: float = LIMITE_INCOERENTE, n_rep: int = N_REP_ARTIGO) -> str:
+                  limite: float = LIMITE_INCOERENTE, n_rep: int = N_REP_ARTIGO,
+                  evidencia: pd.DataFrame | None = None, beta: float | None = None) -> str:
     """Markdown do achado 4: tabelas e parágrafo de conclusão (números vindos de ``res``)."""
     comp = res[res.amostra == "completa"]
     sem = res[res.amostra != "completa"]
 
     def f(d, col, cand, sub):
         r = d[(d.coluna == col) & (d.candidato == cand) & (d.subconjunto == sub)].iloc[0]
-        return f"{r.n_concorda}/{r.n_celulas} (RMSE {r.rmse:.2f} p.p.)"
+        return f"{r.n_concorda}/{r.n_celulas} (RMSE {br(r.rmse)} p.p.)"
 
     celula = ", ".join(f"(n1={a}, n2={b}, k={k}, {d}, {al:.0%})" for a, b, k, d, al in inc)
     t = ["# Achado 4: a quem pertencem as colunas t(Satt) e t(Glmin)\n",
-         "Cada coluna publicada (Tabelas 1 e 2 reunidas, sem lognormal, pois o beta ainda é "
-         "desconhecido) é confrontada com os três testes simulados. \"Dentro do IC\" = taxa "
+         "Cada coluna publicada (Tabelas 1 e 2 reunidas) é confrontada com os três testes "
+         "simulados. A lognormal fica fora desta identificação porque o β dela é ajustado sob "
+         "um mapeamento de colunas (Achado 3); incluí-la tornaria a identificação circular. "
+         "\"Dentro do IC\" = taxa "
          "simulada no IC de 99% de Clopper-Pearson do valor publicado (" + f"{n_rep:,}".replace(",", ".") + " repetições). "
-         "RMSE e viés são de simulado menos publicado, em pontos percentuais.\n",
+         "RMSE e viés são de simulado menos publicado, em pontos percentuais (nas tabelas, "
+         "números com ponto decimal).\n",
+         texto_base_concordancia() + " Ao ler as contagens x/N abaixo, compare-as com essa "
+         "fração, não com N.\n",
          "## Todas as células publicadas\n", _md_tabela(comp), "",
          f"## Sem as células incoerentes com a teoria\n\nCélulas descartadas: {celula}. "
          f"O valor publicado destoa em mais de {limite:g} p.p. do poder teórico exato do "
          "t agrupado (normal, k > 0), o que sugere erro de impressão no artigo. Nestes dados "
-         f"o RMSE do melhor candidato cai de {_rmse_melhor(comp):.2f} para "
-         f"{_rmse_melhor(sem):.2f} p.p. ao descartá-las.\n",
+         f"o RMSE do melhor candidato cai de {br(_rmse_melhor(comp))} para "
+         f"{br(_rmse_melhor(sem))} p.p. ao descartá-las.\n",
          _md_tabela(sem), "", "## Conclusão\n"]
     for col, nome in (("t_satt", "t(Satt)"), ("t_glmin", "t(Glmin)")):
         m = _melhor(sem, col, "todas")
         t.append(
             f"- **{nome}**: no conjunto todo, o melhor candidato é `{m.candidato}` "
-            f"({m.n_concorda}/{m.n_celulas} dentro do IC, RMSE {m.rmse:.2f} p.p. sem a célula "
+            f"({m.n_concorda}/{m.n_celulas} dentro do IC, RMSE {br(m.rmse)} p.p. sem a célula "
             f"incoerente). Com n1 = n2: t agrupado {f(sem, col, 't_clas', 'n1=n2')}, "
             f"Welch {f(sem, col, 't_satt', 'n1=n2')}, gl mínimo {f(sem, col, 't_min', 'n1=n2')}. "
             f"Com n1 ≠ n2: t agrupado {f(sem, col, 't_clas', 'n1≠n2')}, "
@@ -290,13 +387,13 @@ def texto_achado4(res: pd.DataFrame, inc: list, sinais: dict,
           f"Fato determinístico: com n1 = n2 as estatísticas do t agrupado e de Welch são "
           "idênticas e ν_agrupado ≥ ν_Satt; nas mesmas amostras, o t agrupado rejeita ao menos "
           f"tanto quanto Welch. A simulação confirma: t agrupado ≥ Welch em {s['sim_ge']} de "
-          f"{s['n_sim']} células com n1 = n2 (média {s['dif_clas']:+.2f} p.p.); o t de gl "
-          f"mínimo ≤ Welch em {s['min_le']} de {s['n_sim']} (média {s['dif_min']:+.2f} p.p.).",
+          f"{s['n_sim']} células com n1 = n2 (média {brs(s['dif_clas'])} p.p.); o t de gl "
+          f"mínimo ≤ Welch em {s['min_le']} de {s['n_sim']} (média {brs(s['dif_min'])} p.p.).",
           "",
           f"No artigo (n1 = n2, k ∈ {{{ks}}}, sem lognormal, {s['n']} células), t(Glmin) < t(Satt) "
           f"em {s['menor']}, t(Glmin) > t(Satt) em {s['maior']} e iguais em {s['igual']}; diferença "
-          f"média {s['dif_pub']:+.2f} p.p.; teste do sinal bilateral (binomial, p = 0,5 para "
-          f"cada sinal, empates descartados): p = {s['p_sinal']:.2g}.",
+          f"média {brs(s['dif_pub'])} p.p.; teste do sinal bilateral (binomial, p = 0,5 para "
+          f"cada sinal, empates descartados): p = {f'{s['p_sinal']:.2g}'.replace('.', ',')}.",
           "",
           "Se o artigo calculou as duas colunas nas mesmas amostras, esse padrão de sinais é "
           "incompatível com o par (t(Satt) = Welch, t(Glmin) = t agrupado). Ele combina melhor "
@@ -305,6 +402,7 @@ def texto_achado4(res: pd.DataFrame, inc: list, sinais: dict,
           f"({_n_conc(sem, 't_glmin', 't_min', 'todas')} células dentro do IC para t(Glmin)). "
           "Nestes dados, nenhum pareamento de candidatos explica ao mesmo tempo os níveis e o "
           "padrão de sinais: fica como ponto em aberto do Achado 4.",
+          ""] + _texto_evidencia_lognormal(evidencia, beta) + [
           "",
           "Veredito sobre a hipótese da especificação (coluna t(Glmin) = t agrupado): "
           "apoiada só em parte e sem especificidade. Em n1 ≠ n2 o t agrupado é o melhor "
@@ -314,27 +412,211 @@ def texto_achado4(res: pd.DataFrame, inc: list, sinais: dict,
     return "\n".join(t)
 
 
-def gerar(pasta: Path, saida: Path) -> None:
-    """Lê os resultados e escreve CSVs, markdowns e figuras em ``saida``."""
+
+
+def _beta_final(populacoes) -> float | None:
+    """β da lognormal realmente presente nos dados (None se não há ou há mais de um)."""
+    betas = sorted({_beta_de(p) for p in populacoes if p.startswith("lognormal")})
+    return betas[0] if len(betas) == 1 else None
+
+
+def gerar(pasta: Path, saida: Path, varredura: Path | None = None) -> None:
+    """Lê os resultados e escreve CSVs, markdowns, figuras e o LEIAME em ``saida``.
+
+    ``varredura``: pasta da varredura de β (Achado 3); se existir, o LEIAME resume-a.
+    """
     saida = Path(saida)
     saida.mkdir(parents=True, exist_ok=True)
     df = execucao.ler(pasta)
     populacoes = sorted(df["populacao"].unique())
+    beta = _beta_final(populacoes)
     resumo = analise.resumir(df)
+    comps = {}
+    lognormal = (f"lognormal com beta = {beta:g} (o usado nesta reproducao; estimado no achado 3)"
+                 if beta is not None else "lognormal: mais de um beta nos dados")
     for nome, pub in (("tabela1", referencia.tabela1()), ("tabela2", referencia.tabela2())):
         comp = comparar(resumo, pub)
+        comps[nome] = comp
         comp.to_csv(saida / f"{nome}.csv", index=False)
-        cab = (f"<!-- populacoes simuladas: {', '.join(populacoes)}; "
-               "beta da lognormal estimado (achado 3) -->\n\n"
+        cab = (f"<!-- populacoes simuladas: {', '.join(populacoes)}; {lognormal} -->\n\n"
                "Formato da celula: simulado (publicado); * = fora do IC de 99% "
                "(Clopper-Pearson) do valor publicado.\n\n")
         (saida / f"{nome}.md").write_text(cab + tabela_formato_artigo(comp), encoding="utf-8")
     figura1(resumo, saida / "figura1.png")
     figura2(resumo, saida / "figura2.png")
+    curvas = None
+    if varredura is not None and Path(varredura).exists() and any(Path(varredura).glob("bloco_*.parquet")):
+        curvas = _curvas_varredura(varredura)[1]
+    (saida / "LEIAME.md").write_text(texto_leiame(comps, beta, curvas), encoding="utf-8")
 
 
-MAPA_PRIMARIO = {"t_satt": "t_clas", "t_glmin": "t_clas", "t_boot": "manly"}
-MAPA_SENSIBILIDADE = {"t_satt": "t_satt", "t_glmin": "t_min", "t_boot": "manly"}
+def _curvas_varredura(pasta: Path, mapas: dict[str, dict[str, str]] | None = None):
+    """(resumo, {mapa: curva de SSE por β}, {mapa: linha do mínimo}) da varredura."""
+    mapas = mapas or {"primario": MAPA_PRIMARIO, "alternativo": MAPA_ALTERNATIVO}
+    resumo = analise.resumir(execucao.ler(pasta))
+    t1 = referencia.tabela1()
+    curvas = {}
+    for nome, mapa in mapas.items():
+        d = discrepancia_lognormal(resumo, t1, mapa)
+        d.insert(0, "mapa", nome)
+        curvas[nome] = d
+    return resumo, curvas
+
+
+def _piso_em(resumo: pd.DataFrame, beta: float, mapa: dict[str, str]) -> float:
+    t1 = referencia.tabela1()
+    r = resumo[resumo["populacao"] == f"lognormal(beta={beta:g})"]
+    return piso_ruido(comparar(r, t1[t1["dist"] == "lognormal"], mapa))
+
+
+def _fora(c: pd.DataFrame) -> str:
+    """Lista as células fora do IC, agrupadas por teste."""
+    rot = {"t_satt": "t(Satt)", "t_min": "t(Glmin)", "manly": "t(Boot)"}
+    partes = []
+    for t in ("t_satt", "t_min", "manly"):
+        d = c[(c["teste"] == t) & ~c["concorda"]]
+        if len(d):
+            itens = ", ".join(f"({r.n1},{r.n2}) a {r.alfa:.0%}"
+                              + (f" com k = {r.k}" if r.k else "")
+                              + f" ({br(r.simulado)} contra {br(r.publicado)})"
+                              for r in d.itertuples())
+            partes.append(f"{rot[t]}, {len(d)}: {itens}")
+    return "; ".join(partes) if partes else "nenhuma"
+
+
+def texto_leiame(comps: dict[str, pd.DataFrame], beta: float | None,
+                 curvas: dict[str, pd.DataFrame] | None) -> str:
+    """LEIAME das saídas; todo número vem dos quadros ``comps`` (tabela1, tabela2) e das curvas."""
+    t1, t2 = comps["tabela1"], comps["tabela2"]
+    lin = ["# Reprodução de Silva e Ferreira (2002): saídas\n",
+           "Arquivos:\n",
+           "- `tabela1.csv`, `tabela2.csv`: uma linha por célula publicada, com `publicado`,",
+           "  `simulado`, `discrepancia` (simulado menos publicado, em pontos percentuais),",
+           "  `ic99_lo`/`ic99_hi` (Clopper-Pearson de 99% do valor publicado, n = 2000),",
+           "  `concorda` e, para a normal com k > 0, `teorico` (poder do t agrupado, em %).",
+           "- `tabela1.md`, `tabela2.md`: o mesmo no layout do artigo; célula \"simulado (publicado)\",",
+           "  com `*` quando a simulação cai fora do IC de 99% do valor publicado.",
+           "- `figura1.png`: n1 = 5, n2 = 60, 5%; um painel por teste, uma curva por distribuição.",
+           "- `figura2.png`: mesmas condições; painéis normal e lognormal, uma curva por teste.",
+           "  O par (5, 60) não consta nas tabelas publicadas (só nas figuras do artigo), então",
+           "  as figuras mostram apenas os resultados simulados.",
+           "- `achado3.*`: varredura do β da lognormal. `achado4.*`: a quem pertencem as colunas",
+           "  t(Satt) e t(Glmin).\n",
+           "Mapeamento de colunas das tabelas: t(Satt) = Welch/Satterthwaite, t(Glmin) = t com "
+           "gl mínimo, t(Boot) = Manly (o mapeamento nominal; `achado4.md` examina se ele se "
+           "sustenta).\n",
+           "## Julgamento de concordância\n",
+           texto_base_concordancia(len(t1) + len(t2)) + "\n"]
+    if curvas is not None:
+        c = curvas["primario"]
+        m = c.loc[c["sse"].idxmin()]
+        ca = curvas["alternativo"]
+        ma = ca.loc[ca["sse"].idxmin()]
+        lin += ["## β da lognormal (Achado 3)\n",
+                "O artigo não informa o β (desvio-padrão na escala log). Ele foi estimado por "
+                "varredura (`achado3.md`, `achado3.csv`, `achado3.png`) minimizando o SSE contra "
+                f"as 30 células lognormais da Tabela 1: β* = {br(m['beta'])} (SSE {br(m['sse'], 1)}) "
+                f"no mapeamento primário (nominal) e β* = {br(ma['beta'])} (SSE {br(ma['sse'], 1)}) "
+                "no alternativo (t(Satt) e t(Glmin) = t agrupado). A estimativa e a "
+                "comparação com as tabelas usam o mesmo mapeamento. O piso de ruído de Monte "
+                "Carlo e a faixa plana da curva estão em `achado3.md`.\n"]
+    if beta is not None:
+        from .geradores import LogNormal
+        g = LogNormal(beta)
+        lin += [f"A reprodução usa β = {br(beta)} (identificador `lognormal(beta={beta:g})`; "
+                f"γ1 = {br(g.assimetria)}, γ2 = {br(g.curtose)}).\n"]
+    lin += ["## Como regenerar\n",
+            "Na raiz do repositório, nesta ordem (a varredura do β precede a reprodução final, "
+            "que usa o β encontrado):\n",
+            "    uv sync",
+            "    uv run python -m robustez2m.cli achado3 --pasta resultados/varredura_lognormal --saida saidas/reproducao --processos 2",
+            f"    uv run python -m robustez2m.cli reproducao --beta-lognormal {beta:g} --pasta resultados/reproducao_final_b165 --processos 2"
+            if beta is not None else "    uv run python -m robustez2m.cli reproducao --beta-lognormal <beta> --pasta resultados/reproducao_final --processos 2",
+            "    uv run python -m robustez2m.cli relatorio-reproducao --pasta resultados/reproducao_final_b165 --saida saidas/reproducao",
+            "    uv run python -m robustez2m.cli achado4 --pasta resultados/reproducao_final_b165 --saida saidas/reproducao\n",
+            "R = B = 2000 em todos os passos; `--processos` limita o paralelismo.\n",
+            "## Fluxo de números aleatórios\n",
+            "Cada bloco tem uma semente derivada do seu identificador (não da ordem de execução) e "
+            "consome o gerador nesta ordem: x1, x2 e, por fim, a distribuição nula do t(Boot) "
+            "(Manly). Qualquer teste novo com reamostragem deve usar fluxos filhos próprios "
+            "(`SeedSequence.spawn`), para não deslocar esse consumo e mudar os resultados já "
+            "publicados aqui.\n",
+            "## Concordância geral (células dentro do IC de 99% do publicado)\n",
+            "| Distribuição | Tabela 1 | Tabela 2 |", "|---|---|---|"]
+    for d in ORDEM_DIST:
+        def fr(c):
+            x = c[c["dist"] == d]
+            return f"{int(x['concorda'].sum())}/{len(x)}"
+        nome = d if d != "lognormal" or beta is None else f"lognormal (β = {br(beta)})"
+        lin.append(f"| {nome} | {fr(t1)} | {fr(t2)} |")
+    n1c = t1[(t1["dist"] == "normal") & (t1["k"] == 0)]
+    fora = n1c[~n1c["concorda"]]
+    nom_lo, nom_hi = {}, {}
+    for a in (0.05, 0.01):
+        lo, hi = analise.ic_nominal(a)
+        nom_lo[a], nom_hi[a] = 100 * lo, 100 * hi
+    fora_nom = n1c[[not (nom_lo[r.alfa] <= r.simulado <= nom_hi[r.alfa]) for r in n1c.itertuples()]]
+    lin += ["",
+            f"Normal, k = 0: {int(n1c['concorda'].sum())} das {len(n1c)} células simuladas ficam "
+            f"dentro do IC de 99% do valor publicado (coluna `concorda`). As {len(fora)} de fora: "
+            f"{_fora(n1c)}. Contra os IC nominais fixos [{br(nom_lo[0.05])}; {br(nom_hi[0.05])}] "
+            f"(5%) e [{br(nom_lo[0.01])}; {br(nom_hi[0.01])}] (1%), são {len(fora_nom)} fora: "
+            + ", ".join(f"{ {'t_satt': 't(Satt)', 't_min': 't(Glmin)', 'manly': 't(Boot)'}[r.teste]} em "
+                        f"({r.n1},{r.n2}) a {r.alfa:.0%} ({br(r.simulado)})" for r in fora_nom.itertuples())
+            + ".\n"]
+    ln1 = t1[t1["dist"] == "lognormal"]
+    ln2 = t2[t2["dist"] == "lognormal"]
+    por_col = ", ".join(
+        f"{n} {int(ln1[ln1['teste'] == t]['concorda'].sum())}/{len(ln1[ln1['teste'] == t])}"
+        for t, n in (("t_satt", "t(Satt)"), ("t_min", "t(Glmin)"), ("manly", "t(Boot)")))
+    lin += [f"Lognormal, Tabela 1: {int(ln1['concorda'].sum())} de {len(ln1)} dentro do IC "
+            f"({por_col}). Fora: {_fora(ln1)}.\n",
+            f"Lognormal, Tabela 2: {int(ln2['concorda'].sum())} de {len(ln2)}. "
+            f"Fora: {_fora(ln2)}.\n"]
+    lin += _achado5(t2)
+    lin += ["",
+            "## Mapeamento das colunas t(Satt) e t(Glmin)\n",
+            "Se a coluna \"Glmin\" do artigo corresponde mesmo ao teste de gl mínimo é a questão "
+            "tratada em `achado4.md`, que confronta cada coluna publicada com os três testes "
+            "simulados e mostra por que o pareamento fica em aberto.\n"]
+    return "\n".join(lin)
+
+
+def _achado5(t2: pd.DataFrame) -> list[str]:
+    c = t2[(t2["dist"] == "normal") & (t2["n1"] == 5) & (t2["n2"] == 5)
+           & (t2["k"] == 4) & (t2["alfa"] == 0.01)].set_index("teste")
+    if len(c) != 3:
+        return []
+    ordem = ["t_satt", "t_min", "manly"]
+    pub = " / ".join(br(c.loc[t, "publicado"]) for t in ordem)
+    sim = " / ".join(br(c.loc[t, "simulado"]) for t in ordem)
+    teo = c["teorico"].iloc[0]
+    a5 = t2[(t2["dist"] == "normal") & (t2["n1"] == 5) & (t2["n2"] == 5)
+            & (t2["k"] == 4) & (t2["alfa"] == 0.05)].set_index("teste")
+    pub5 = " / ".join(br(a5.loc[t, "publicado"]) for t in ordem) if len(a5) == 3 else None
+    n = t2[(t2["dist"] == "normal")]
+    perto = (n["simulado"] - n["teorico"]).abs() <= 2
+    dentro = int(((c["simulado"] >= c["ic99_lo"]) & (c["simulado"] <= c["ic99_hi"])).sum())
+    lin = ["",
+           "## Achado 5: Tabela 2, normal, (5,5), k = 4, α = 1%\n",
+           f"O artigo publica {pub} (Satt / Glmin / Boot). A simulação dá {sim}, e o poder "
+           f"teórico do t agrupado (t não central, gl = 8, ncp = 4) é {br(teo)}%. "
+           + (f"A 5%, para o mesmo cenário, o artigo publica {pub5}. " if pub5 else "")
+           + f"Os valores publicados a 1% estão muito abaixo do teórico e das demais células; "
+           f"trata-se, provavelmente, de erro tipográfico do artigo. Valores simulados dentro do "
+           f"IC do publicado: {dentro} de 3.\n",
+           f"Das {len(n)} células normais da Tabela 2, {int(perto.sum())} ficam a menos de 2 p.p. do "
+           f"poder teórico. As {int((~perto).sum())} que ficam fora (simulado contra teórico):\n"]
+    rot = {"t_satt": "t(Satt)", "t_min": "t(Glmin)", "manly": "t(Boot)"}
+    for t in ordem:
+        d = n[(n["teste"] == t) & ~perto]
+        if len(d):
+            lin.append(f"- {rot[t]}, {len(d)} células: " + "; ".join(
+                f"({r.n1},{r.n2}) k = {r.k} a {r.alfa:.0%} ({br(r.simulado)} contra {br(r.teorico)})"
+                for r in d.itertuples()) + ".")
+        else:
+            lin.append(f"- {rot[t]}: nenhuma.")
+    return lin
 
 
 def _beta_de(populacao: str) -> float:
@@ -363,16 +645,11 @@ def gerar_achado3(pasta: Path, saida: Path,
     """Escreve achado3.csv/png/md; devolve {nome_do_mapa: linha do minimo}."""
     from .geradores import LogNormal
 
-    mapas = mapas or {"primario": MAPA_PRIMARIO, "sensibilidade": MAPA_SENSIBILIDADE}
+    mapas = mapas or {"primario": MAPA_PRIMARIO, "alternativo": MAPA_ALTERNATIVO}
     saida = Path(saida)
     saida.mkdir(parents=True, exist_ok=True)
-    resumo = analise.resumir(execucao.ler(pasta))
+    resumo, curvas = _curvas_varredura(pasta, mapas)
     t1 = referencia.tabela1()
-    curvas = {}
-    for nome, mapa in mapas.items():
-        d = discrepancia_lognormal(resumo, t1, mapa)
-        d.insert(0, "mapa", nome)
-        curvas[nome] = d
     pd.concat(curvas.values(), ignore_index=True).to_csv(saida / "achado3.csv", index=False)
 
     fig, ax = plt.subplots(figsize=(7, 4.5))
@@ -391,45 +668,52 @@ def gerar_achado3(pasta: Path, saida: Path,
     fig.savefig(saida / "achado3.png", dpi=150)
     plt.close(fig)
 
-    def br(x, d=2):
-        return f"{x:.{d}f}".replace(".", ",")
+    pisos = {nome: _piso_em(resumo, float(m["beta"]), mapas[nome]) for nome, m in minimos.items()}
+    nome0 = next(iter(curvas))
+    n_cel = int(minimos[nome0]["n_celulas"])
     t = ["# Achado 3: beta da lognormal por engenharia reversa\n",
          "Por invariância de posição e escala, só o parâmetro de forma β (desvio-padrão na "
          "escala log) importa; o artigo não o informa. Variamos β em "
-         f"{br(curvas['primario']['beta'].min())} a {br(curvas['primario']['beta'].max())} "
-         f"({len(curvas['primario'])} valores), com k = 0, R = B = 2000, nas cinco combinações "
-         "da Tabela 1, e comparamos as 30 células lognormais (5 combinações x 2 níveis x 3 "
-         "colunas). SSE = soma dos quadrados das discrepâncias simulado menos publicado, em p.p.\n",
-         "| Mapeamento | Colunas publicadas -> teste simulado | β* | SSE mínimo | Dentro do IC em β* | γ1 | γ2 | β com SSE ≤ 1,5 x mínimo |",
-         "|---|---|---|---|---|---|---|---|"]
+         f"{br(curvas[nome0]['beta'].min())} a {br(curvas[nome0]['beta'].max())} "
+         f"({len(curvas[nome0])} valores), com k = 0, R = B = 2000, nas cinco combinações "
+         f"da Tabela 1, e comparamos as {n_cel} células lognormais (5 combinações x 2 níveis x 3 "
+         "colunas). SSE = soma dos quadrados das discrepâncias simulado menos publicado, em p.p.^2. "
+         "A estimativa de β depende do mapeamento colunas publicadas -> testes simulados; o "
+         "primário é o nominal (o mesmo usado nas comparações de `tabela1.csv`), e o alternativo "
+         "é a hipótese de t(Satt) e t(Glmin) = t agrupado.\n",
+         "| Mapeamento | Colunas publicadas -> teste simulado | β* | SSE mínimo | Piso de ruído E[SSE] | Dentro do IC em β* | γ1 | γ2 | β com SSE ≤ 1,5 x mínimo |",
+         "|---|---|---|---|---|---|---|---|---|"]
     for nome, m in minimos.items():
         g = LogNormal(float(m["beta"]))
         lo, hi = _faixa_plana(curvas[nome])
         mp = "; ".join(f"{k} -> {v}" for k, v in mapas[nome].items())
-        t.append(f"| {nome} | {mp} | {br(m['beta'])} | {br(m['sse'], 1)} | "
+        t.append(f"| {nome} | {mp} | {br(m['beta'])} | {br(m['sse'], 1)} | {br(pisos[nome], 1)} | "
                  f"{int(m['n_concorda'])}/{int(m['n_celulas'])} | {br(g.assimetria)} | "
                  f"{br(g.curtose)} | {br(lo)} a {br(hi)} |")
-    g0 = LogNormal(0.0998)
-    t.append("")
-    for nome, d in curvas.items():
-        lo, hi = _faixa_plana(d)
-        if hi >= d["beta"].max() - 1e-9:
-            t.append(f"- Nota ({nome}): o limite superior {br(hi)} é o fim da grade, não um "
-                     "limite da curva; a faixa com SSE ≤ 1,5 x mínimo não é limitada por cima.")
-    dp = curvas["primario"]
+    t += ["",
+          "O piso de ruído é o valor esperado do SSE se as taxas verdadeiras do artigo e da "
+          "simulação fossem idênticas: soma, nas células, das variâncias binomiais do simulado e "
+          "do publicado (2.000 repetições cada), com a taxa de cada célula estimada pela média "
+          "entre simulado e publicado em β*. Um SSE mínimo próximo do piso significa que o "
+          "mapeamento reproduz as células até o ruído de Monte Carlo. SSE mínimo: "
+          + "; ".join(f"{nome} {br(m['sse'], 1)} contra piso {br(pisos[nome], 1)}"
+                      for nome, m in minimos.items()) + ".\n",
+          texto_base_concordancia(n_cel) + " As contagens `Dentro do IC` acima devem ser lidas "
+          "contra essa fração.\n"]
+    dp = curvas[nome0]
     dif = dp["sse"].diff().dropna()
-    t.append(f"- No mapeamento primário β* é pouco identificado: a curva de SSE é ruidosa e "
-             f"não monótona ({int((dif > 0).sum())} subidas e {int((dif < 0).sum())} descidas "
-             f"entre valores vizinhos da grade) e, em β = {br(dp['beta'].max())}, o SSE é "
-             f"{br(dp['sse'].iloc[-1], 1)}, perto do mínimo de {br(minimos['primario']['sse'], 1)}.")
-    mp = minimos["primario"]
-    cp = comparar(resumo[resumo["populacao"] == f"lognormal(beta={mp['beta']:g})"], t1, MAPA_PADRAO)
-    t.append(f"- Concordância em β* = {br(mp['beta'])}: {int(mp['n_concorda'])}/{int(mp['n_celulas'])} "
-             f"células da Tabela 1 com o mapeamento primário (t(Satt) e t(Glmin) = t agrupado) e "
-             f"{int(cp['concorda'].sum())}/{len(cp)} com o mapeamento padrão dos CSVs de "
-             "`tabela1.csv` (t(Satt) = Welch, t(Glmin) = gl mínimo), ambos nos blocos da varredura; "
-             "a reprodução final (outros blocos, mesma β) dá 26/30 com o mapeamento padrão, "
-             "diferença de Monte Carlo.")
+    t.append(f"- A curva de SSE do mapeamento {nome0} não é monótona: {int((dif > 0).sum())} "
+             f"subidas e {int((dif < 0).sum())} descidas entre valores vizinhos da grade; em "
+             f"β = {br(dp['beta'].max())}, o SSE é {br(dp['sse'].iloc[-1], 1)}, contra o mínimo "
+             f"de {br(minimos[nome0]['sse'], 1)}.")
+    mp0 = minimos[nome0]
+    for nome in list(curvas)[1:]:
+        d = curvas[nome]
+        lin = d.loc[(d["beta"] - mp0["beta"]).abs().idxmin()]
+        t.append(f"- Em β = {br(lin['beta'])} (β* do mapeamento {nome0}), o mapeamento {nome} dá "
+                 f"SSE {br(lin['sse'], 1)} e {int(lin['n_concorda'])}/{int(lin['n_celulas'])} "
+                 f"células dentro do IC, contra {br(mp0['sse'], 1)} e "
+                 f"{int(mp0['n_concorda'])}/{int(mp0['n_celulas'])} do {nome0}.")
     for nome, m in minimos.items():
         d = curvas[nome]
         lo, hi = _faixa_plana(d)
@@ -440,6 +724,7 @@ def gerar_achado3(pasta: Path, saida: Path,
                  f"[{br(lo)}; {br(hi)}]" + (" (limite superior = fim da grade)" if hi >= d["beta"].max() - 1e-9 else "") +
                  f". Em β = {br(sse_ref['beta'])} o SSE é {br(sse_ref['sse'], 1)} "
                  f"({int(sse_ref['n_concorda'])}/{int(sse_ref['n_celulas'])} dentro do IC).")
+    g0 = LogNormal(0.0998)
     t += ["",
           "## Contraste com a leitura literal de CV = 10%\n",
           "Se a lognormal tivesse coeficiente de variação 10% (σ/μ = 0,1), β ≈ 0,0998 e a "
