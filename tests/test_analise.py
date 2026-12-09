@@ -60,3 +60,22 @@ def test_resumir_k_float_nao_vira_teste():
     df = pd.DataFrame({"bloco_id": "b", "dist": "normal", "n1": 5, "n2": 5,
                        "rep": range(2), "k": [1.0, 1.0], "t_clas": [0.01, 0.9]})
     assert set(A.resumir(df).teste) == {"t_clas"}
+
+
+def test_resumir_levanta_com_nan():
+    df = pd.DataFrame({"bloco_id": "b", "dist": "normal", "n1": 5, "n2": 5,
+                       "rep": range(3), "k": 0, "t_clas": [0.01, np.nan, 0.9]})
+    with pytest.raises(ValueError, match="t_clas"):
+        A.resumir(df)
+
+
+def test_clopper_pearson_extremos():
+    assert A.ic_clopper_pearson(0, 2000)[0] == 0.0
+    assert A.ic_clopper_pearson(2000, 2000)[1] == 1.0
+
+
+def test_fronteira_float32_conta_como_rejeicao():
+    df = pd.DataFrame({"bloco_id": "b", "dist": "normal", "n1": 5, "n2": 5,
+                       "rep": range(2), "k": 0, "t_clas": np.float32([0.05, 0.9])})
+    r = A.resumir(df).set_index(["alfa", "teste"]).taxa
+    assert r[(0.05, "t_clas")] == 50.0

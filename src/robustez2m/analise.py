@@ -1,6 +1,5 @@
 """Análise: taxas de rejeição, IC de Clopper-Pearson, Bradley e poder teórico."""
 
-import numpy as np
 import pandas as pd
 from scipy import stats
 
@@ -35,6 +34,8 @@ def poder_teorico_t_agrupado(n1: int, n2: int, k: float, alfa: float) -> float:
 def resumir(df: pd.DataFrame, alfas=(0.05, 0.01)) -> pd.DataFrame:
     """Taxas de rejeição (em %) por população, n1, n2, k, alfa e teste.
 
+    Levanta ``ValueError`` se alguma coluna de teste tiver NaN.
+
     Colunas de teste: as de tipo float que não são identificadoras
     (``rep``, ``k``, ``n1``, ``n2``). Agrupa por ``dist, n1, n2, k`` e também
     por ``populacao`` quando presente. Rejeita quando ``p <= alfa``.
@@ -43,6 +44,9 @@ def resumir(df: pd.DataFrame, alfas=(0.05, 0.01)) -> pd.DataFrame:
         c for c in df.columns
         if c not in _IDS_NUMERICOS and pd.api.types.is_float_dtype(df[c])
     ]
+    nans = {t: int(df[t].isna().sum()) for t in testes if df[t].isna().any()}
+    if nans:
+        raise ValueError(f"p-valores NaN nas colunas de teste (contagem): {nans}")
     chaves = ["dist"] + (["populacao"] if "populacao" in df.columns else []) + ["n1", "n2", "k"]
     partes = []
     for alfa in alfas:
