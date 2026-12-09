@@ -55,3 +55,20 @@ def test_identificar_colunas_acha_candidato_exato():
     for c in ("t_satt", "t_min"):
         o = r[r.candidato == c].iloc[0]
         assert o.n_concorda < 4 and abs(o.rmse - 3) < 1e-9
+
+
+def test_sinais_n1_igual_conta_sinais_e_dominancia():
+    ch = dict(n1=5, n2=5, dist="normal", alfa=0.05)
+    pub = pd.DataFrame(
+        [dict(ch, k=k, coluna=c, valor=v) for k, c, v in
+         [(1, "t_satt", 15.0), (1, "t_glmin", 14.0), (4, "t_satt", 90.0), (4, "t_glmin", 89.0),
+          (0, "t_satt", 5.0), (0, "t_glmin", 5.0)]]
+        + [dict(ch, n1=5, n2=20, k=1, coluna="t_glmin", valor=1.0)])
+    resumo = pd.DataFrame(
+        [dict(ch, k=k, teste=t, taxa=v) for k in (0, 1, 4) for t, v in
+         [("t_clas", 10.0 + k), ("t_satt", 9.0 + k), ("t_min", 5.0 + k)]])
+    r = relatorio.sinais_n1_igual(resumo, pub)
+    assert (r["n"], r["menor"], r["maior"], r["igual"]) == (3, 2, 0, 1)
+    assert (r["sim_ge"], r["n_sim"], r["min_le"]) == (3, 3, 3)
+    assert abs(r["p_sinal"] - 0.5) < 1e-9
+    assert r["ks"] == [0, 1, 4]

@@ -7,12 +7,14 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
+from scipy.stats import binomtest  # noqa: E402
 
 from . import analise, execucao, referencia  # noqa: E402
 
 MAPA_PADRAO = {"t_satt": "t_satt", "t_glmin": "t_min", "t_boot": "manly"}
 ORDEM_DIST = ["normal", "exponencial", "lognormal", "weibull"]
 N_REP_ARTIGO = 2000
+LIMITE_INCOERENTE = 10.0
 _ROTULO = {"t_satt": "t(Satt)", "t_glmin": "t(Glmin)", "t_boot": "t(Boot)",
            "t_min": "t(Glmin)", "manly": "t(Boot)"}
 
@@ -156,7 +158,7 @@ SUBCONJUNTOS = ("todas", "n1=n2", "n1≠n2")
 
 
 def celulas_incoerentes(resumo: pd.DataFrame, publicado: pd.DataFrame,
-                        limite: float = 10.0) -> list[tuple]:
+                        limite: float = LIMITE_INCOERENTE) -> list[tuple]:
     """Células normais (k>0) cujo valor publicado destoa do poder teórico exato do t
     agrupado por mais de ``limite`` p.p. em alguma coluna t (provável erro do artigo)."""
     pub = publicado[(publicado["dist"] == "normal") & (publicado["k"] > 0)
@@ -188,25 +190,31 @@ def gerar_achado4(pasta: Path, saida: Path) -> pd.DataFrame:
     res = pd.concat([res, sem], ignore_index=True)
     res.to_csv(saida / "achado4.csv", index=False)
     (saida / "achado4.md").write_text(
-        texto_achado4(res, inc, _sinais_tabela2(resumo, pub)), encoding="utf-8")
+        texto_achado4(res, inc, sinais_n1_igual(resumo, pub), LIMITE_INCOERENTE), encoding="utf-8")
     return res
 
 
-def _sinais_tabela2(resumo: pd.DataFrame, pub: pd.DataFrame) -> dict:
-    """Tabela 2, n1 = n2, k = 1, sem lognormal: t(Glmin) - t(Satt) publicado e simulado."""
-    p = pub[(pub.n1 == pub.n2) & (pub.k == 1) & (pub.dist != "lognormal")
+def sinais_n1_igual(resumo: pd.DataFrame, pub: pd.DataFrame) -> dict:
+    """Com n1 = n2 (sem lognormal, todos os k): sinal de t(Glmin) - t(Satt) publicado e
+    de t_clas - t_satt simulado (deterministico >= 0 nas mesmas amostras)."""
+    p = pub[(pub.n1 == pub.n2) & (pub.dist != "lognormal")
             & pub.coluna.isin(["t_satt", "t_glmin"])]
-    w = p.pivot_table(index=["n1", "n2", "dist", "alfa"], columns="coluna", values="valor")
-    s = resumo[(resumo.n1 == resumo.n2) & (resumo.k == 1) & (resumo.dist != "lognormal")]
-    s = s.pivot_table(index=["n1", "n2", "dist", "alfa"], columns="teste",
-                      values="taxa").add_prefix("sim_")
-    w = w.join(s)
+    ch = ["n1", "n2", "k", "dist", "alfa"]
+    w = p.pivot_table(index=ch, columns="coluna", values="valor")
+    sm = resumo[(resumo.n1 == resumo.n2) & (resumo.dist != "lognormal")]
+    sm = sm.pivot_table(index=ch, columns="teste", values="taxa").add_prefix("sim_")
+    w = w.join(sm, how="left")
     d = w["t_glmin"] - w["t_satt"]
-    return {"n": len(w), "menor": int((d < 0).sum()), "igual": int((d == 0).sum()),
-            "dif_pub": float(d.mean()),
+    menor, maior = int((d < 0).sum()), int((d > 0).sum())
+    pv = binomtest(menor, menor + maior, 0.5).pvalue if menor + maior else float("nan")
+    return {"n": len(w), "menor": menor, "maior": maior, "igual": int((d == 0).sum()),
+            "p_sinal": float(pv), "dif_pub": float(d.mean()),
+            "n_sim": int(w["sim_t_clas"].notna().sum()),
+            "sim_ge": int((w["sim_t_clas"] >= w["sim_t_satt"]).sum()),
             "dif_clas": float((w["sim_t_clas"] - w["sim_t_satt"]).mean()),
             "dif_min": float((w["sim_t_min"] - w["sim_t_satt"]).mean()),
-            "dif_min_5_5": float((w.loc[5, "sim_t_min"] - w.loc[5, "sim_t_satt"]).mean())}
+            "min_le": int((w["sim_t_min"] <= w["sim_t_satt"]).sum()),
+            "ks": sorted(w.index.get_level_values("k").unique().tolist())}
 
 
 def _md_tabela(df: pd.DataFrame) -> str:
@@ -221,12 +229,22 @@ def _md_tabela(df: pd.DataFrame) -> str:
     return "\n".join(linhas)
 
 
+def _n_conc(d: pd.DataFrame, col: str, cand: str, sub: str) -> str:
+    r = d[(d.coluna == col) & (d.candidato == cand) & (d.subconjunto == sub)].iloc[0]
+    return f"{r.n_concorda}/{r.n_celulas}"
+
+
+def _rmse_melhor(d: pd.DataFrame) -> float:
+    return float(d[d.subconjunto == "todas"].groupby(["coluna", "candidato"]).rmse.min().min())
+
+
 def _melhor(df: pd.DataFrame, coluna: str, sub: str) -> pd.Series:
     d = df[(df.coluna == coluna) & (df.subconjunto == sub)]
     return d.sort_values(["n_concorda", "rmse"], ascending=[False, True]).iloc[0]
 
 
-def texto_achado4(res: pd.DataFrame, inc: list, sinais: dict) -> str:
+def texto_achado4(res: pd.DataFrame, inc: list, sinais: dict,
+                  limite: float = LIMITE_INCOERENTE, n_rep: int = N_REP_ARTIGO) -> str:
     """Markdown do achado 4: tabelas e parágrafo de conclusão (números vindos de ``res``)."""
     comp = res[res.amostra == "completa"]
     sem = res[res.amostra != "completa"]
@@ -239,13 +257,14 @@ def texto_achado4(res: pd.DataFrame, inc: list, sinais: dict) -> str:
     t = ["# Achado 4: a quem pertencem as colunas t(Satt) e t(Glmin)\n",
          "Cada coluna publicada (Tabelas 1 e 2 reunidas, sem lognormal, pois o beta ainda é "
          "desconhecido) é confrontada com os três testes simulados. \"Dentro do IC\" = taxa "
-         "simulada no IC de 99% de Clopper-Pearson do valor publicado (2.000 repetições). "
+         "simulada no IC de 99% de Clopper-Pearson do valor publicado (" + f"{n_rep:,}".replace(",", ".") + " repetições). "
          "RMSE e viés são de simulado menos publicado, em pontos percentuais.\n",
          "## Todas as células publicadas\n", _md_tabela(comp), "",
          f"## Sem as células incoerentes com a teoria\n\nCélulas descartadas: {celula}. "
-         "O valor publicado destoa em mais de 10 p.p. do poder teórico exato do t agrupado "
-         "(normal, k > 0), o que indica erro de impressão no artigo; uma única célula assim "
-         "domina o RMSE da tabela completa.\n",
+         f"O valor publicado destoa em mais de {limite:g} p.p. do poder teórico exato do "
+         "t agrupado (normal, k > 0), o que sugere erro de impressão no artigo. Nestes dados "
+         f"o RMSE do melhor candidato cai de {_rmse_melhor(comp):.2f} para "
+         f"{_rmse_melhor(sem):.2f} p.p. ao descartá-las.\n",
          _md_tabela(sem), "", "## Conclusão\n"]
     for col, nome in (("t_satt", "t(Satt)"), ("t_glmin", "t(Glmin)")):
         m = _melhor(sem, col, "todas")
@@ -257,32 +276,41 @@ def texto_achado4(res: pd.DataFrame, inc: list, sinais: dict) -> str:
             f"Com n1 ≠ n2: t agrupado {f(sem, col, 't_clas', 'n1≠n2')}, "
             f"Welch {f(sem, col, 't_satt', 'n1≠n2')}, gl mínimo {f(sem, col, 't_min', 'n1≠n2')}.")
     s = sinais
+    ks = ", ".join(str(k) for k in s["ks"])
+    gl_min = {c: _n_conc(sem, c, "t_min", "n1≠n2") for c in ("t_satt", "t_glmin")}
     t += ["",
-          "Com n1 = n2 as estatísticas do t agrupado e do t de Welch coincidem, e os dois "
-          "candidatos ficam praticamente empatados; o que separa as hipóteses é o caso n1 ≠ n2, "
-          "onde as duas colunas publicadas se aproximam do t agrupado e se afastam do t de "
-          "Welch simulado (ver tabela). O candidato de gl mínimo não explica nenhuma das duas "
-          "colunas em nenhum subconjunto.",
+          "Com n1 = n2 as estatísticas do t agrupado e do t de Welch coincidem; nestes dados os "
+          "dois candidatos ficam com "
+          f"{_n_conc(sem, 't_glmin', 't_clas', 'n1=n2')} e {_n_conc(sem, 't_glmin', 't_satt', 'n1=n2')} "
+          "células dentro do IC para t(Glmin), de modo que a separação vem do caso n1 ≠ n2. "
+          f"No t de gl mínimo, {gl_min['t_satt']} e {gl_min['t_glmin']} células n1 ≠ n2 dentro do "
+          "IC (t(Satt) e t(Glmin)).",
           "",
-          f"Observação da Tabela 2 (n1 = n2, k = 1, {s['n']} células sem lognormal): o artigo traz "
-          f"t(Glmin) menor que t(Satt) em {s['menor']} delas (igual em {s['igual']}), com "
-          f"diferença média de {s['dif_pub']:+.2f} p.p. No simulado, t agrupado menos Welch "
-          f"é {s['dif_clas']:+.2f} p.p. em média e t de gl "
-          f"mínimo menos Welch é {s['dif_min']:+.2f} p.p. ({s['dif_min_5_5']:+.2f} p.p. em "
-          "(5,5)). Logo o sinal da diferença publicada (Glmin < Satt) contradiz a hipótese de "
-          "que t(Glmin) seja o t agrupado, mas a magnitude é bem menor que a do t de gl mínimo; "
-          "as taxas publicadas de t(Glmin) e t(Satt) em n1 = n2 estão, quase sempre, "
-          "dentro do IC de ambos os candidatos, de modo que a diferença de décimos de ponto "
-          "percentual é indistinguível de ruído de Monte Carlo (EP ≈ 0,5 p.p. a 5%) e não "
-          "decide a questão.",
+          "### Sinal t(Glmin) - t(Satt) com n1 = n2\n",
+          f"Fato determinístico: com n1 = n2 as estatísticas do t agrupado e de Welch são "
+          "idênticas e ν_agrupado ≥ ν_Satt; nas mesmas amostras, o t agrupado rejeita ao menos "
+          f"tanto quanto Welch. A simulação confirma: t agrupado ≥ Welch em {s['sim_ge']} de "
+          f"{s['n_sim']} células com n1 = n2 (média {s['dif_clas']:+.2f} p.p.); o t de gl "
+          f"mínimo ≤ Welch em {s['min_le']} de {s['n_sim']} (média {s['dif_min']:+.2f} p.p.).",
+          "",
+          f"No artigo (n1 = n2, k ∈ {{{ks}}}, sem lognormal, {s['n']} células), t(Glmin) < t(Satt) "
+          f"em {s['menor']}, t(Glmin) > t(Satt) em {s['maior']} e iguais em {s['igual']}; diferença "
+          f"média {s['dif_pub']:+.2f} p.p.; teste do sinal bilateral (binomial, p = 0,5 para "
+          f"cada sinal, empates descartados): p = {s['p_sinal']:.2g}.",
+          "",
+          "Se o artigo calculou as duas colunas nas mesmas amostras, esse padrão de sinais é "
+          "incompatível com o par (t(Satt) = Welch, t(Glmin) = t agrupado). Ele combina melhor "
+          "com uma coluna de teste que rejeita no máximo tanto quanto Welch com n1 = n2, "
+          "como o t de gl mínimo; porém esse candidato falha nos níveis "
+          f"({_n_conc(sem, 't_glmin', 't_min', 'todas')} células dentro do IC para t(Glmin)). "
+          "Nestes dados, nenhum pareamento de candidatos explica ao mesmo tempo os níveis e o "
+          "padrão de sinais: fica como ponto em aberto do Achado 4.",
           "",
           "Veredito sobre a hipótese da especificação (coluna t(Glmin) = t agrupado): "
           "apoiada só em parte e sem especificidade. Em n1 ≠ n2 o t agrupado é o melhor "
-          "candidato para t(Glmin), mas também o é para t(Satt); portanto os dados não "
-          "distinguem as duas colunas publicadas entre si (ambas se comportam como o t "
-          "agrupado em n1 ≠ n2, e a de Welch simulada fica abaixo do publicado). Em n1 = n2 "
-          "nenhum candidato regular se separa dos demais, e o sinal Glmin < Satt da "
-          "Tabela 2 vai contra o t agrupado. A hipótese não pode ser tomada como confirmada.\n"]
+          "candidato para t(Glmin), mas também para t(Satt); os níveis não distinguem as duas "
+          "colunas publicadas entre si. O padrão de sinais com n1 = n2 vai contra o t agrupado "
+          "em t(Glmin) quando t(Satt) é Welch. A hipótese não pode ser tomada como confirmada.\n"]
     return "\n".join(t)
 
 

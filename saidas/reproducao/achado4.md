@@ -27,7 +27,7 @@ Cada coluna publicada (Tabelas 1 e 2 reunidas, sem lognormal, pois o beta ainda 
 
 ## Sem as células incoerentes com a teoria
 
-Células descartadas: (n1=5, n2=5, k=4, normal, 1%). O valor publicado destoa em mais de 10 p.p. do poder teórico exato do t agrupado (normal, k > 0), o que indica erro de impressão no artigo; uma única célula assim domina o RMSE da tabela completa.
+Células descartadas: (n1=5, n2=5, k=4, normal, 1%). O valor publicado destoa em mais de 10 p.p. do poder teórico exato do t agrupado (normal, k > 0), o que sugere erro de impressão no artigo. Nestes dados o RMSE do melhor candidato cai de 7.21 para 1.63 p.p. ao descartá-las.
 
 | Subconjunto | Coluna publicada | Candidato | Células | Dentro do IC | RMSE (p.p.) | Viés (p.p.) |
 |---|---|---|---|---|---|---|
@@ -55,8 +55,14 @@ Células descartadas: (n1=5, n2=5, k=4, normal, 1%). O valor publicado destoa em
 - **t(Satt)**: no conjunto todo, o melhor candidato é `t_clas` (55/65 dentro do IC, RMSE 1.88 p.p. sem a célula incoerente). Com n1 = n2: t agrupado 44/47 (RMSE 1.01 p.p.), Welch 42/47 (RMSE 1.24 p.p.), gl mínimo 22/47 (RMSE 6.03 p.p.). Com n1 ≠ n2: t agrupado 11/18 (RMSE 3.18 p.p.), Welch 8/18 (RMSE 8.93 p.p.), gl mínimo 0/18 (RMSE 17.17 p.p.).
 - **t(Glmin)**: no conjunto todo, o melhor candidato é `t_clas` (55/65 dentro do IC, RMSE 1.63 p.p. sem a célula incoerente). Com n1 = n2: t agrupado 43/47 (RMSE 1.09 p.p.), Welch 43/47 (RMSE 1.18 p.p.), gl mínimo 23/47 (RMSE 5.93 p.p.). Com n1 ≠ n2: t agrupado 12/18 (RMSE 2.55 p.p.), Welch 5/18 (RMSE 9.14 p.p.), gl mínimo 0/18 (RMSE 16.89 p.p.).
 
-Com n1 = n2 as estatísticas do t agrupado e do t de Welch coincidem, e os dois candidatos ficam praticamente empatados; o que separa as hipóteses é o caso n1 ≠ n2, onde as duas colunas publicadas se aproximam do t agrupado e se afastam do t de Welch simulado (ver tabela). O candidato de gl mínimo não explica nenhuma das duas colunas em nenhum subconjunto.
+Com n1 = n2 as estatísticas do t agrupado e do t de Welch coincidem; nestes dados os dois candidatos ficam com 43/47 e 43/47 células dentro do IC para t(Glmin), de modo que a separação vem do caso n1 ≠ n2. No t de gl mínimo, 0/18 e 0/18 células n1 ≠ n2 dentro do IC (t(Satt) e t(Glmin)).
 
-Observação da Tabela 2 (n1 = n2, k = 1, 12 células sem lognormal): o artigo traz t(Glmin) menor que t(Satt) em 10 delas (igual em 2), com diferença média de -0.13 p.p. No simulado, t agrupado menos Welch é +0.85 p.p. em média e t de gl mínimo menos Welch é -2.37 p.p. (-3.52 p.p. em (5,5)). Logo o sinal da diferença publicada (Glmin < Satt) contradiz a hipótese de que t(Glmin) seja o t agrupado, mas a magnitude é bem menor que a do t de gl mínimo; as taxas publicadas de t(Glmin) e t(Satt) em n1 = n2 estão, quase sempre, dentro do IC de ambos os candidatos, de modo que a diferença de décimos de ponto percentual é indistinguível de ruído de Monte Carlo (EP ≈ 0,5 p.p. a 5%) e não decide a questão.
+### Sinal t(Glmin) - t(Satt) com n1 = n2
 
-Veredito sobre a hipótese da especificação (coluna t(Glmin) = t agrupado): apoiada só em parte e sem especificidade. Em n1 ≠ n2 o t agrupado é o melhor candidato para t(Glmin), mas também o é para t(Satt); portanto os dados não distinguem as duas colunas publicadas entre si (ambas se comportam como o t agrupado em n1 ≠ n2, e a de Welch simulada fica abaixo do publicado). Em n1 = n2 nenhum candidato regular se separa dos demais, e o sinal Glmin < Satt da Tabela 2 vai contra o t agrupado. A hipótese não pode ser tomada como confirmada.
+Fato determinístico: com n1 = n2 as estatísticas do t agrupado e de Welch são idênticas e ν_agrupado ≥ ν_Satt; nas mesmas amostras, o t agrupado rejeita ao menos tanto quanto Welch. A simulação confirma: t agrupado ≥ Welch em 48 de 48 células com n1 = n2 (média +0.79 p.p.); o t de gl mínimo ≤ Welch em 48 de 48 (média -2.94 p.p.).
+
+No artigo (n1 = n2, k ∈ {0, 1, 4}, sem lognormal, 48 células), t(Glmin) < t(Satt) em 30, t(Glmin) > t(Satt) em 0 e iguais em 18; diferença média -0.11 p.p.; teste do sinal bilateral (binomial, p = 0,5 para cada sinal, empates descartados): p = 1.9e-09.
+
+Se o artigo calculou as duas colunas nas mesmas amostras, esse padrão de sinais é incompatível com o par (t(Satt) = Welch, t(Glmin) = t agrupado). Ele combina melhor com uma coluna de teste que rejeita no máximo tanto quanto Welch com n1 = n2, como o t de gl mínimo; porém esse candidato falha nos níveis (23/65 células dentro do IC para t(Glmin)). Nestes dados, nenhum pareamento de candidatos explica ao mesmo tempo os níveis e o padrão de sinais: fica como ponto em aberto do Achado 4.
+
+Veredito sobre a hipótese da especificação (coluna t(Glmin) = t agrupado): apoiada só em parte e sem especificidade. Em n1 ≠ n2 o t agrupado é o melhor candidato para t(Glmin), mas também para t(Satt); os níveis não distinguem as duas colunas publicadas entre si. O padrão de sinais com n1 = n2 vai contra o t agrupado em t(Glmin) quando t(Satt) é Welch. A hipótese não pode ser tomada como confirmada.
