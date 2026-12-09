@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from . import cenarios, execucao
+from . import cenarios, execucao, relatorio
 
 
 def main(argv=None) -> None:
@@ -15,7 +15,13 @@ def main(argv=None) -> None:
     rep.add_argument("--pasta", type=Path, default=Path("resultados/reproducao"))
     rep.add_argument("--n-rep", type=int, default=2000)
     rep.add_argument("--B", type=int, default=2000)
+    rel = sub.add_parser("relatorio-reproducao", help="tabelas e figuras da reprodução")
+    rel.add_argument("--pasta", type=Path, default=Path("resultados/reproducao"))
+    rel.add_argument("--saida", type=Path, default=Path("saidas/reproducao"))
     a = ap.parse_args(argv)
+    if a.comando == "relatorio-reproducao":
+        relatorio.gerar(a.pasta, a.saida)
+        return
     blocos = cenarios.reproducao_artigo(a.beta_lognormal, a.n_rep, a.B)
     execucao.executar(blocos, a.pasta, a.processos)
 

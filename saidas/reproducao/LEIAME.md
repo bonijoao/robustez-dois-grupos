@@ -1,0 +1,60 @@
+# Reprodução de Silva e Ferreira (2002): saídas
+
+Arquivos:
+
+- `tabela1.csv`, `tabela2.csv`: uma linha por célula publicada, com `publicado`,
+  `simulado`, `discrepancia` (simulado menos publicado, em pontos percentuais),
+  `ic99_lo`/`ic99_hi` (Clopper-Pearson de 99% do valor publicado, n = 2000),
+  `concorda` e, para a normal com k > 0, `teorico` (poder do t agrupado, em %).
+- `tabela1.md`, `tabela2.md`: o mesmo no layout do artigo; célula "simulado (publicado)",
+  com `*` quando a simulação cai fora do IC de 99% do valor publicado.
+- `figura1.png`: n1 = 5, n2 = 60, 5%; um painel por teste, uma curva por distribuição.
+- `figura2.png`: mesmas condições; painéis normal e lognormal, uma curva por teste.
+  O par (5, 60) não consta nas tabelas publicadas (só nas figuras do artigo), então
+  as figuras mostram apenas os resultados simulados.
+
+## β provisório
+
+A população lognormal foi simulada com β = 1,0 (identificador `lognormal(beta=1)`
+nos metadados dos Parquets). Esse valor é provisório; as células lognormais
+devem ser lidas com essa ressalva.
+
+## Como regenerar
+
+    uv run python -m robustez2m.cli relatorio-reproducao --pasta resultados/reproducao --saida saidas/reproducao
+
+(os resultados em `resultados/reproducao` vêm do subcomando `reproducao`; R = B = 2000.)
+
+## Concordância geral (células dentro do IC de 99% do publicado)
+
+| Distribuição | Tabela 1 | Tabela 2 |
+|---|---|---|
+| normal | 23/30 | 22/36 |
+| exponencial | 22/30 | 16/36 |
+| lognormal (β provisório) | 18/30 | 4/36 |
+| weibull | 24/30 | 22/36 |
+
+Normal, k = 0: 23 das 30 células simuladas ficam dentro dos IC nominais
+[3,82; 6,39] (5%) e [0,52; 1,73] (1%). As 7 que ficam fora são todas do t com gl
+mínimo, abaixo do limite inferior (conservador): (5,20), (5,5), (10,10), (20,20)
+a 5% e (5,20), (5,5), (20,20) a 1%.
+
+## Achado 5: Tabela 2, normal, (5,5), k = 4, α = 1%
+
+O artigo publica 15,60 / 15,35 / 15,05 (Satt / Glmin / Boot). A simulação dá
+67,55 / 39,50 / 70,25, e o poder teórico do t agrupado (t não central, gl = 8,
+ncp = 4) é 72,04%. Os três valores publicados estão muito abaixo de qualquer um
+deles e são incompatíveis com os 93,6% publicados para o mesmo cenário a 5% e com
+a tendência das demais células; trata-se, provavelmente, de erro tipográfico do
+artigo. Nenhum dos três valores simulados concorda com o publicado.
+
+Das 36 células normais da Tabela 2 (3 combinações x k in {1, 4} x 3 testes x 2 níveis),
+24 ficam a menos de 2 p.p. do poder teórico. As outras 12 são: t(Satt) em (5,20) k = 4
+a 5% (89,7 contra 96,9), (5,5) k = 4 a 1% (o Achado 5) e (5,20) k = 4 a 1% (63,8 contra 87,1);
+t(Boot) tem 70,25 contra 72,04, dentro de 2 p.p.;
+as demais 9 são todas do t(Glmin), cuja simulação (gl = min(n1, n2) - 1) tem
+poder bem abaixo do teórico do t agrupado quando n1 = 5. Note que os valores
+publicados de Glmin nessas células estão próximos do poder teórico do t agrupado
+(p. ex., 93,65 em (5,5), k = 4, 5%) e não do que o nosso teste de gl mínimo produz
+(84,5); isso indica que a coluna "Glmin" do artigo pode não corresponder a esse
+teste, ponto a investigar à parte (Tarefa 8, mapeamento de colunas).
