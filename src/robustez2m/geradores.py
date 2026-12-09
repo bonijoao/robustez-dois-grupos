@@ -1,0 +1,130 @@
+"""Geradores de população padronizados (média 100, desvio 10).
+
+Geração por inversão (teorema da probabilidade integral): ``u ~ U(0,1)``,
+``ε = F⁻¹(u)`` na forma padrão e ``x = 100 + 10·(ε − μ_ε)/σ_ε``.
+Curtose sempre em excesso (0 na normal).
+"""
+
+from dataclasses import dataclass
+from math import exp, gamma, sqrt
+from typing import Protocol
+
+import numpy as np
+from scipy.special import ndtri
+
+MEDIA = 100.0
+DESVIO = 10.0
+
+
+class Populacao(Protocol):
+    id: str
+    nome: str
+    media: float
+    desvio: float
+    assimetria: float
+    curtose: float
+
+    def amostrar(self, rng: np.random.Generator, n_rep: int, n: int) -> np.ndarray: ...
+
+
+def _uniformes(rng, n_rep: int, n: int) -> np.ndarray:
+    """Sorteia u em [0, 1) e mapeia u == 0 para o menor positivo (ruling R4)."""
+    u = rng.random((n_rep, n))
+    return np.where(u == 0.0, np.nextafter(0.0, 1.0), u)
+
+
+def _padronizar(eps: np.ndarray, mu: float, sigma: float) -> np.ndarray:
+    return (MEDIA + DESVIO * (eps - mu) / sigma).astype(np.float64, copy=False)
+
+
+class _Base:
+    media = MEDIA
+    desvio = DESVIO
+
+
+@dataclass(frozen=True)
+class Normal(_Base):
+    nome = "normal"
+    assimetria = 0.0
+    curtose = 0.0
+
+    @property
+    def id(self) -> str:
+        return "normal"
+
+    def amostrar(self, rng, n_rep, n):
+        return _padronizar(ndtri(_uniformes(rng, n_rep, n)), 0.0, 1.0)
+
+
+@dataclass(frozen=True)
+class Exponencial(_Base):
+    nome = "exponencial"
+    assimetria = 2.0
+    curtose = 6.0
+
+    @property
+    def id(self) -> str:
+        return "exponencial"
+
+    def amostrar(self, rng, n_rep, n):
+        eps = -np.log1p(-_uniformes(rng, n_rep, n))
+        return _padronizar(eps, 1.0, 1.0)
+
+
+@dataclass(frozen=True)
+class LogNormal(_Base):
+    beta: float
+    nome = "lognormal"
+
+    @property
+    def id(self) -> str:
+        return f"lognormal(beta={self.beta:g})"
+
+    @property
+    def assimetria(self) -> float:
+        w = exp(self.beta**2)
+        return (w + 2.0) * sqrt(w - 1.0)
+
+    @property
+    def curtose(self) -> float:
+        w = exp(self.beta**2)
+        return w**4 + 2.0 * w**3 + 3.0 * w**2 - 6.0
+
+    def amostrar(self, rng, n_rep, n):
+        w = exp(self.beta**2)
+        mu, sigma = sqrt(w), sqrt(w * (w - 1.0))
+        eps = np.exp(self.beta * ndtri(_uniformes(rng, n_rep, n)))
+        return _padronizar(eps, mu, sigma)
+
+
+@dataclass(frozen=True)
+class Weibull(_Base):
+    forma: float = 2.0
+    nome = "weibull"
+
+    @property
+    def id(self) -> str:
+        return f"weibull(forma={self.forma:g})"
+
+    def _g(self, i: int) -> float:
+        return gamma(1.0 + i / self.forma)
+
+    @property
+    def _mu_sigma(self) -> tuple[float, float]:
+        return self._g(1), sqrt(self._g(2) - self._g(1) ** 2)
+
+    @property
+    def assimetria(self) -> float:
+        g1, g2, g3 = self._g(1), self._g(2), self._g(3)
+        _, s = self._mu_sigma
+        return (g3 - 3.0 * g1 * g2 + 2.0 * g1**3) / s**3
+
+    @property
+    def curtose(self) -> float:
+        g1, g2, g3, g4 = (self._g(i) for i in (1, 2, 3, 4))
+        _, s = self._mu_sigma
+        return (g4 - 4.0 * g1 * g3 + 6.0 * g1**2 * g2 - 3.0 * g1**4) / s**4 - 3.0
+
+    def amostrar(self, rng, n_rep, n):
+        eps = (-np.log1p(-_uniformes(rng, n_rep, n))) ** (1.0 / self.forma)
+        return _padronizar(eps, *self._mu_sigma)
