@@ -113,3 +113,40 @@ def test_cli_exige_beta_lognormal():
     from robustez2m import cli
     with pytest.raises(SystemExit):
         cli.main(["reproducao", "--processos", "1"])
+
+
+def _resumo_a_partir_de(pub, populacao, deslocamento=0.0):
+    inv = {v: k for k, v in relatorio.MAPA_PRIMARIO.items()}
+    return [{"dist": "lognormal", "populacao": populacao, "n1": r.n1, "n2": r.n2, "k": r.k,
+             "alfa": r.alfa, "teste": relatorio.MAPA_PRIMARIO[r.coluna],
+             "taxa": r.valor + deslocamento}
+            for r in pub.itertuples()]
+
+
+def test_discrepancia_conjunta_soma_t1_t2():
+    from robustez2m import referencia
+    t1 = referencia.tabela1()
+    t2 = referencia.tabela2()
+    t1, t2 = t1[t1.dist == "lognormal"], t2[t2.dist == "lognormal"]
+    exato = _resumo_a_partir_de(t1, "lognormal(beta=0.5)") + _resumo_a_partir_de(t2, "lognormal(beta=0.5)")
+    desl = (_resumo_a_partir_de(t1, "lognormal(beta=1)")
+            + _resumo_a_partir_de(t2, "lognormal(beta=1)", deslocamento=10.0))
+    resumo = pd.DataFrame(exato + desl)
+    r = relatorio.discrepancia_lognormal_conjunta(resumo, resumo, relatorio.MAPA_PRIMARIO)
+    assert list(r.columns) == ["beta", "sse_t1", "n_t1", "sse_t2", "n_t2", "sse",
+                               "n_concorda", "n_celulas"]
+    a = r[r.beta == 0.5].iloc[0]
+    b = r[r.beta == 1.0].iloc[0]
+    assert a.sse == 0 and a.n_celulas == 66 and a.n_concorda == 66
+    assert b.sse_t1 == 0 and b.sse_t2 > 0 and b.n_celulas == 66
+    assert abs(b.sse - (b.sse_t1 + b.sse_t2)) < 1e-9
+
+
+def test_ids_de_varredura_com_ks_padrao_nao_mudam():
+    from robustez2m import cenarios
+    a = cenarios.varredura_lognormal([0.5, 1.61], [(5, 5)], 10, 10)
+    b = cenarios.varredura_lognormal([0.5, 1.61], [(5, 5)], 10, 10, ks=(0,))
+    assert [x.id for x in a] == [x.id for x in b]
+    assert a[1].id.startswith("lognormal(beta=1.61)|")
+    c = cenarios.varredura_lognormal([0.5], [(5, 5)], 10, 10, ks=(1, 4))
+    assert c[0].id != a[0].id and c[0].id.endswith("k=1,4")

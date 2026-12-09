@@ -64,6 +64,16 @@ def piso_ruido(comp: pd.DataFrame, n_rep: int = N_REP_ARTIGO) -> float:
     return float((2 * p * (1 - p) / n_rep * 1e4).sum())
 
 
+def dp_ruido(comp: pd.DataFrame, n_rep: int = N_REP_ARTIGO) -> float:
+    """Desvio-padrão do SSE sob taxas verdadeiras iguais. Em cada célula a diferença
+    simulado - publicado é aproximadamente N(0, v), com v a variância binomial da diferença
+    (a mesma de ``piso_ruido``); então d^2 tem variância 2 v^2, e as células são
+    independentes."""
+    p = ((comp["simulado"] + comp["publicado"]) / 200).clip(0, 1)
+    v = 2 * p * (1 - p) / n_rep * 1e4
+    return float((2 * v ** 2).sum() ** 0.5)
+
+
 def comparar(resumo: pd.DataFrame, publicado: pd.DataFrame,
              mapa: dict[str, str] = MAPA_PADRAO) -> pd.DataFrame:
     """Une as células publicadas às taxas simuladas e julga a concordância."""
@@ -420,10 +430,24 @@ def _beta_final(populacoes) -> float | None:
     return betas[0] if len(betas) == 1 else None
 
 
-def gerar(pasta: Path, saida: Path, varredura: Path | None = None) -> None:
+def _tem_blocos(p: Path | None) -> bool:
+    return p is not None and Path(p).exists() and any(Path(p).glob("bloco_*.parquet"))
+
+
+def _janela_refinada(d: pd.DataFrame) -> tuple[float, float] | None:
+    """Janela do passo 0,01: extremos dos β fora da grade de 0,05, alargados em 0,01."""
+    fino = d[((d["beta"] / 0.05).round() * 0.05 - d["beta"]).abs() > 1e-6]["beta"]
+    if fino.empty:
+        return None
+    return round(float(fino.min()) - 0.01, 2), round(float(fino.max()) + 0.01, 2)
+
+
+def gerar(pasta: Path, saida: Path, varredura: Path | None = None,
+          varredura_k: Path | None = None) -> None:
     """Lê os resultados e escreve CSVs, markdowns, figuras e o LEIAME em ``saida``.
 
     ``varredura``: pasta da varredura de β (Achado 3); se existir, o LEIAME resume-a.
+    ``varredura_k``: a varredura com k = 1 e 4; com ela o LEIAME traz o β* conjunto.
     """
     saida = Path(saida)
     saida.mkdir(parents=True, exist_ok=True)
@@ -445,9 +469,15 @@ def gerar(pasta: Path, saida: Path, varredura: Path | None = None) -> None:
     figura1(resumo, saida / "figura1.png")
     figura2(resumo, saida / "figura2.png")
     curvas = None
-    if varredura is not None and Path(varredura).exists() and any(Path(varredura).glob("bloco_*.parquet")):
+    conjunto = janela = None
+    if _tem_blocos(varredura):
         curvas = _curvas_varredura(varredura)[1]
-    (saida / "LEIAME.md").write_text(texto_leiame(comps, beta, curvas), encoding="utf-8")
+        if _tem_blocos(varredura_k):
+            r1, r2, cj = curvas_conjuntas(varredura, varredura_k)
+            conjunto = {c: resumo_curva(cj["primario"], c, r1, r2, MAPA_PRIMARIO) for c in CURVAS}
+            janela = _janela_refinada(cj["primario"])
+    (saida / "LEIAME.md").write_text(texto_leiame(comps, beta, curvas, conjunto, janela),
+                                     encoding="utf-8")
 
 
 def _curvas_varredura(pasta: Path, mapas: dict[str, dict[str, str]] | None = None):
@@ -484,8 +514,13 @@ def _fora(c: pd.DataFrame) -> str:
     return "; ".join(partes) if partes else "nenhuma"
 
 
+PASTA_FINAL = "resultados/reproducao_final_conjunto"
+
+
 def texto_leiame(comps: dict[str, pd.DataFrame], beta: float | None,
-                 curvas: dict[str, pd.DataFrame] | None) -> str:
+                 curvas: dict[str, pd.DataFrame] | None,
+                 conjunto: dict[str, dict] | None = None,
+                 janela: tuple[float, float] | None = None) -> str:
     """LEIAME das saídas; todo número vem dos quadros ``comps`` (tabela1, tabela2) e das curvas."""
     t1, t2 = comps["tabela1"], comps["tabela2"]
     lin = ["# Reprodução de Silva e Ferreira (2002): saídas\n",
@@ -514,26 +549,52 @@ def texto_leiame(comps: dict[str, pd.DataFrame], beta: float | None,
         ma = ca.loc[ca["sse"].idxmin()]
         lin += ["## β da lognormal (Achado 3)\n",
                 "O artigo não informa o β (desvio-padrão na escala log). Ele foi estimado por "
-                "varredura (`achado3.md`, `achado3.csv`, `achado3.png`) minimizando o SSE contra "
-                f"as 30 células lognormais da Tabela 1: β* = {br(m['beta'])} (SSE {br(m['sse'], 1)}) "
+                "varredura (`achado3.md`, `achado3.csv`, `achado3.png`). Só com as 30 células "
+                f"lognormais da Tabela 1 (k = 0): β* = {br(m['beta'])} (SSE {br(m['sse'], 1)}) "
                 f"no mapeamento primário (nominal) e β* = {br(ma['beta'])} (SSE {br(ma['sse'], 1)}) "
-                "no alternativo (t(Satt) e t(Glmin) = t agrupado). A estimativa e a "
-                "comparação com as tabelas usam o mesmo mapeamento. O piso de ruído de Monte "
-                "Carlo e a faixa plana da curva estão em `achado3.md`.\n"]
+                "no alternativo (t(Satt) e t(Glmin) = t agrupado).\n"]
+        if conjunto is not None:
+            a, b, j = (conjunto[k] for k in CURVAS)
+            lin += ["O poder em k = 1 é muito mais sensível a β do que o erro tipo I, então o β final "
+                    f"vem do ajuste conjunto das Tabelas 1 e 2 ({j['n_celulas']} células lognormais), "
+                    f"no mapeamento primário: β*(Tabela 1) = {br(a['beta'])} (faixa "
+                    f"{br(a['faixa_lo'])} a {br(a['faixa_hi'])}), β*(Tabela 2) = {br(b['beta'])} "
+                    f"(faixa {br(b['faixa_lo'])} a {br(b['faixa_hi'])}) e β* conjunto = "
+                    f"{br(j['beta'])} (SSE {br(j['sse'], 1)} contra piso de ruído "
+                    f"{br(j['piso'], 1)}; faixa SSE ≤ mínimo + 2 dp: {br(j['faixa_lo'])} a "
+                    f"{br(j['faixa_hi'])}). Em β* conjunto, {j['n_t1']}/{j['n_cel_t1']} células da "
+                    f"Tabela 1 e {j['n_t2']}/{j['n_cel_t2']} da Tabela 2 ficam dentro do IC. A "
+                    "comparação com as tabelas usa o mesmo mapeamento da estimativa. O piso de "
+                    "ruído e as faixas estão em `achado3.md`.\n"]
+        else:
+            lin += ["O piso de ruído de Monte Carlo e a faixa plana da curva estão em `achado3.md`.\n"]
     if beta is not None:
         from .geradores import LogNormal
         g = LogNormal(beta)
         lin += [f"A reprodução usa β = {br(beta)} (identificador `lognormal(beta={beta:g})`; "
                 f"γ1 = {br(g.assimetria)}, γ2 = {br(g.curtose)}).\n"]
+    cli = "uv run python -m robustez2m.cli"
+    pf = PASTA_FINAL
+    if conjunto is not None:
+        passos = [f"    {cli} achado3 --betas 0.1:2.0:0.05 --pasta resultados/varredura_lognormal "
+                  "--pasta-k resultados/varredura_lognormal_k --saida saidas/reproducao --processos 2"]
+        if janela is not None:
+            passos.append(f"    {cli} achado3 --betas {janela[0]:.2f}:{janela[1]:.2f}:0.01 "
+                          "--pasta resultados/varredura_lognormal "
+                          "--pasta-k resultados/varredura_lognormal_k --saida saidas/reproducao --processos 2")
+    else:
+        passos = [f"    {cli} achado3 --pasta resultados/varredura_lognormal --saida saidas/reproducao --processos 2"]
+    bt = f"{beta:g}" if beta is not None else "<beta>"
+    kk = " --varredura-k resultados/varredura_lognormal_k" if conjunto is not None else ""
     lin += ["## Como regenerar\n",
             "Na raiz do repositório, nesta ordem (a varredura do β precede a reprodução final, "
-            "que usa o β encontrado):\n",
-            "    uv sync",
-            "    uv run python -m robustez2m.cli achado3 --pasta resultados/varredura_lognormal --saida saidas/reproducao --processos 2",
-            f"    uv run python -m robustez2m.cli reproducao --beta-lognormal {beta:g} --pasta resultados/reproducao_final_b165 --processos 2"
-            if beta is not None else "    uv run python -m robustez2m.cli reproducao --beta-lognormal <beta> --pasta resultados/reproducao_final --processos 2",
-            "    uv run python -m robustez2m.cli relatorio-reproducao --pasta resultados/reproducao_final_b165 --saida saidas/reproducao",
-            "    uv run python -m robustez2m.cli achado4 --pasta resultados/reproducao_final_b165 --saida saidas/reproducao\n",
+            "que usa o β encontrado"
+            + (", e a segunda varredura refina a grade em passo 0,01 em torno do mínimo" if janela else "")
+            + "):\n",
+            "    uv sync", *passos,
+            f"    {cli} reproducao --beta-lognormal {bt} --pasta {pf} --processos 2",
+            f"    {cli} relatorio-reproducao --pasta {pf} --saida saidas/reproducao{kk}",
+            f"    {cli} achado4 --pasta {pf} --saida saidas/reproducao\n",
             "R = B = 2000 em todos os passos; `--processos` limita o paralelismo.\n",
             "## Fluxo de números aleatórios\n",
             "Cada bloco tem uma semente derivada do seu identificador (não da ordem de execução) e "
@@ -635,14 +696,35 @@ def discrepancia_lognormal(resumo: pd.DataFrame, tabela1: pd.DataFrame,
     return pd.DataFrame(linhas).sort_values("beta").reset_index(drop=True)
 
 
+def discrepancia_lognormal_conjunta(resumo_t1: pd.DataFrame, resumo_t2: pd.DataFrame,
+                                    mapa: dict[str, str]) -> pd.DataFrame:
+    """Uma linha por beta presente nas duas varreduras: SSE da Tabela 1 (k = 0), da Tabela 2
+    (k = 1 e 4) e a soma (66 células lognormais)."""
+    d1 = discrepancia_lognormal(resumo_t1, referencia.tabela1(), mapa)
+    d2 = discrepancia_lognormal(resumo_t2, referencia.tabela2(), mapa)
+    d = d1.merge(d2, on="beta", suffixes=("_t1", "_t2"))
+    d["sse"] = d["sse_t1"] + d["sse_t2"]
+    d["n_concorda"] = d["n_concorda_t1"] + d["n_concorda_t2"]
+    d["n_celulas"] = d["n_celulas_t1"] + d["n_celulas_t2"]
+    d = d.rename(columns={"n_concorda_t1": "n_t1", "n_concorda_t2": "n_t2"})
+    return d[["beta", "sse_t1", "n_t1", "sse_t2", "n_t2", "sse", "n_concorda",
+              "n_celulas"]].sort_values("beta").reset_index(drop=True)
+
+
 def _faixa_plana(d: pd.DataFrame, fator: float = 1.5) -> tuple[float, float]:
     ok = d[d["sse"] <= fator * d["sse"].min()]["beta"]
     return float(ok.min()), float(ok.max())
 
 
 def gerar_achado3(pasta: Path, saida: Path,
-                  mapas: dict[str, dict[str, str]] | None = None) -> dict:
-    """Escreve achado3.csv/png/md; devolve {nome_do_mapa: linha do minimo}."""
+                  mapas: dict[str, dict[str, str]] | None = None,
+                  pasta_k: Path | None = None) -> dict:
+    """Escreve achado3.csv/png/md; devolve {nome_do_mapa: linha do minimo}.
+
+    ``pasta_k``: varredura com k = 1 e 4 (Tabela 2); se existir, o relatório passa a trazer
+    as curvas só da Tabela 1, só da Tabela 2 e conjunta (``gerar_achado3_conjunto``)."""
+    if pasta_k is not None and Path(pasta_k).exists() and any(Path(pasta_k).glob("bloco_*.parquet")):
+        return gerar_achado3_conjunto(pasta, pasta_k, saida, mapas)
     from .geradores import LogNormal
 
     mapas = mapas or {"primario": MAPA_PRIMARIO, "alternativo": MAPA_ALTERNATIVO}
@@ -733,3 +815,154 @@ def gerar_achado3(pasta: Path, saida: Path,
           "assimétrica, com os γ1 e γ2 de β* na tabela acima.\n"]
     (saida / "achado3.md").write_text("\n".join(t), encoding="utf-8")
     return minimos
+
+
+CURVAS = ("tabela1", "tabela2", "conjunta")
+_COL_CURVA = {"tabela1": ("sse_t1", "n_t1"), "tabela2": ("sse_t2", "n_t2"),
+              "conjunta": ("sse", "n_concorda")}
+_ROT_CURVA = {"tabela1": "Tabela 1 (k = 0)", "tabela2": "Tabela 2 (k = 1 e 4)",
+              "conjunta": "conjunta (Tabelas 1 e 2)"}
+
+
+def curvas_conjuntas(pasta: Path, pasta_k: Path,
+                     mapas: dict[str, dict[str, str]] | None = None):
+    """(resumo_t1, resumo_t2, {mapa: DataFrame de ``discrepancia_lognormal_conjunta``})."""
+    mapas = mapas or {"primario": MAPA_PRIMARIO, "alternativo": MAPA_ALTERNATIVO}
+    r1 = analise.resumir(execucao.ler(pasta))
+    r2 = analise.resumir(execucao.ler(pasta_k))
+    return r1, r2, {n: discrepancia_lognormal_conjunta(r1, r2, m) for n, m in mapas.items()}
+
+
+def _comps_em(r1: pd.DataFrame, r2: pd.DataFrame, beta: float, mapa: dict[str, str]):
+    pop = f"lognormal(beta={beta:g})"
+    t1, t2 = referencia.tabela1(), referencia.tabela2()
+    return {"tabela1": comparar(r1[r1["populacao"] == pop], t1[t1["dist"] == "lognormal"], mapa),
+            "tabela2": comparar(r2[r2["populacao"] == pop], t2[t2["dist"] == "lognormal"], mapa)}
+
+
+def resumo_curva(d: pd.DataFrame, curva: str, r1: pd.DataFrame, r2: pd.DataFrame,
+                 mapa: dict[str, str], k_dp: float = 2.0) -> dict:
+    """β*, SSE mínimo, piso de ruído, dp do ruído e faixa {SSE <= mínimo + k_dp * dp}."""
+    col, ncol = _COL_CURVA[curva]
+    i = d[col].idxmin()
+    beta = float(d.loc[i, "beta"])
+    comps = _comps_em(r1, r2, beta, mapa)
+    comp = (pd.concat(list(comps.values())) if curva == "conjunta" else comps[curva])
+    piso, dp = piso_ruido(comp), dp_ruido(comp)
+    mn = float(d.loc[i, col])
+    ok = d[d[col] <= mn + k_dp * dp]["beta"]
+    return {"curva": curva, "beta": beta, "sse": mn, "piso": piso, "dp": dp,
+            "lim": mn + k_dp * dp, "faixa_lo": float(ok.min()), "faixa_hi": float(ok.max()),
+            "n_faixa": int(len(ok)), "n_concorda": int(d.loc[i, ncol]), "n_celulas": len(comp),
+            "n_t1": int(d.loc[i, "n_t1"]), "n_t2": int(d.loc[i, "n_t2"]),
+            "n_cel_t1": len(comps["tabela1"]), "n_cel_t2": len(comps["tabela2"]),
+            "sse_t1": float(d.loc[i, "sse_t1"]), "sse_t2": float(d.loc[i, "sse_t2"]),
+            "grade_lo": float(d["beta"].min()), "grade_hi": float(d["beta"].max())}
+
+
+def _figura_conjunta(cj: dict[str, pd.DataFrame], res: dict, mapas, caminho: Path) -> None:
+    fig, eixos = plt.subplots(1, len(cj), figsize=(6.5 * len(cj), 4.8), sharey=True)
+    for ax, (nome, d) in zip(eixos if len(cj) > 1 else [eixos], cj.items()):
+        for cor, curva in zip(("C0", "C1", "C2"), CURVAS):
+            col, _ = _COL_CURVA[curva]
+            r = res[nome][curva]
+            ax.plot(d["beta"], d[col], marker="o", ms=3, color=cor, label=_ROT_CURVA[curva])
+            ax.plot([r["beta"]], [r["sse"]], marker="*", ms=14, color=cor, mec="k")
+            ax.axhline(r["piso"], color=cor, ls="--", lw=0.8, alpha=0.7)
+        ax.set_yscale("log")
+        ax.set_xlabel("beta (desvio-padrao na escala log)")
+        ax.set_title(f"mapeamento {nome}", fontsize=9)
+        ax.legend(fontsize=7, title="tracejado = piso de ruido", title_fontsize=7)
+    eixos[0].set_ylabel("SSE (p.p.^2), celulas lognormais")
+    fig.tight_layout()
+    fig.savefig(caminho, dpi=150)
+    plt.close(fig)
+
+
+def gerar_achado3_conjunto(pasta: Path, pasta_k: Path, saida: Path,
+                           mapas: dict[str, dict[str, str]] | None = None) -> dict:
+    """achado3.* com três curvas de SSE x β (Tabela 1, Tabela 2, conjunta). Devolve
+    {mapa: {curva: resumo_curva}}."""
+    from .geradores import LogNormal
+
+    mapas = mapas or {"primario": MAPA_PRIMARIO, "alternativo": MAPA_ALTERNATIVO}
+    saida = Path(saida)
+    saida.mkdir(parents=True, exist_ok=True)
+    r1, r2, cj = curvas_conjuntas(pasta, pasta_k, mapas)
+    res = {n: {c: resumo_curva(d, c, r1, r2, mapas[n]) for c in CURVAS} for n, d in cj.items()}
+
+    linhas = []
+    for n, d in cj.items():
+        for c in CURVAS:
+            col, ncol = _COL_CURVA[c]
+            cel = res[n][c]["n_celulas"]
+            linhas.append(pd.DataFrame({"mapa": n, "curva": c, "beta": d["beta"],
+                                        "sse": d[col], "n_concorda": d[ncol], "n_celulas": cel}))
+    pd.concat(linhas, ignore_index=True).to_csv(saida / "achado3.csv", index=False)
+    _figura_conjunta(cj, res, mapas, saida / "achado3.png")
+
+    p = res["primario"]
+    d0 = cj["primario"]
+    t = ["# Achado 3: beta da lognormal por engenharia reversa (Tabelas 1 e 2)\n",
+         "Por invariância de posição e escala, só o parâmetro de forma β (desvio-padrão na "
+         "escala log) importa; o artigo não o informa. Variamos β com R = B = 2000 e comparamos "
+         "as células lognormais publicadas: a Tabela 1 (k = 0; 5 combinações x 2 níveis x 3 "
+         f"colunas = {p['tabela1']['n_celulas']} células) e a Tabela 2 (k = 1 e 4; 3 combinações "
+         f"x 2 níveis x 2 k x 3 colunas = {p['tabela2']['n_celulas']} células). SSE = soma dos "
+         "quadrados das discrepâncias simulado menos publicado, em p.p.^2, por tabela e somado "
+         f"({p['conjunta']['n_celulas']} células). O poder em k = 1 é muito mais sensível a β do "
+         "que a taxa de erro tipo I (k = 0), por isso a Tabela 2 entra no ajuste. A grade é de "
+         f"{br(d0['beta'].min())} a {br(d0['beta'].max())} ({len(d0)} valores), refinada com passo "
+         "0,01 em torno do mínimo. O mapeamento primário é o nominal; o alternativo é a hipótese "
+         "de t(Satt) e t(Glmin) = t agrupado.\n",
+         "O piso de ruído é o E[SSE] se as taxas verdadeiras do artigo e da simulação fossem "
+         "idênticas: soma, nas células, das variâncias binomiais do simulado e do publicado "
+         "(2.000 repetições cada), com a taxa de cada célula estimada pela média entre ambos em "
+         "β*. O desvio-padrão desse SSE de ruído (dp) soma, célula a célula, a variância de d^2 "
+         "com d ~ N(0, v), isto é, 2 v^2, em que v é a variância binomial da diferença. A faixa "
+         "plana é o conjunto de β da grade com SSE ≤ mínimo + 2 dp.\n",
+         "| Mapeamento | Curva | Células | β* | SSE mínimo | Piso E[SSE] | dp | Faixa SSE ≤ mín + 2 dp | Dentro do IC em β* | γ1 em β* | γ2 em β* |",
+         "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for n in res:
+        for c in CURVAS:
+            r = res[n][c]
+            g = LogNormal(r["beta"])
+            borda = []
+            if r["faixa_lo"] <= r["grade_lo"] + 1e-9:
+                borda.append("início da grade")
+            if r["faixa_hi"] >= r["grade_hi"] - 1e-9:
+                borda.append("fim da grade")
+            t.append(f"| {n} | {_ROT_CURVA[c]} | {r['n_celulas']} | {br(r['beta'])} | "
+                     f"{br(r['sse'], 1)} | {br(r['piso'], 1)} | {br(r['dp'], 1)} | "
+                     f"{br(r['faixa_lo'])} a {br(r['faixa_hi'])} ({r['n_faixa']} {'valor' if r['n_faixa'] == 1 else 'valores'}"
+                     + (f"; {', '.join(borda)}" if borda else "") + ") | "
+                     f"{r['n_concorda']}/{r['n_celulas']} | {br(g.assimetria)} | {br(g.curtose)} |")
+    t.append("")
+    for n in res:
+        a, b, c = (res[n][k] for k in CURVAS)
+        dif = a["beta"] - b["beta"]
+        sup = a["faixa_lo"] <= b["faixa_hi"] and b["faixa_lo"] <= a["faixa_hi"]
+        t.append(f"- **{n}**: β*(Tabela 1) = {br(a['beta'])} e β*(Tabela 2) = {br(b['beta'])} "
+                 f"(diferença {brs(dif)}); as faixas planas "
+                 + ("se sobrepõem" if sup else "não se sobrepõem")
+                 + f" ({br(a['faixa_lo'])} a {br(a['faixa_hi'])} contra {br(b['faixa_lo'])} a "
+                 f"{br(b['faixa_hi'])}). O β* conjunto é {br(c['beta'])}, com faixa "
+                 f"{br(c['faixa_lo'])} a {br(c['faixa_hi'])}; nele a Tabela 1 tem SSE "
+                 f"{br(c['sse_t1'], 1)} ({c['n_t1']}/{c['n_cel_t1']} dentro do IC) e a Tabela 2 "
+                 f"{br(c['sse_t2'], 1)} ({c['n_t2']}/{c['n_cel_t2']}).")
+    # estado em beta = 1,65 (valor anterior), se estiver na grade
+    c0 = cj["primario"]
+    if (c0["beta"] - 1.65).abs().min() < 1e-9:
+        l = c0.loc[(c0["beta"] - 1.65).abs().idxmin()]
+        t.append(f"- Em β = 1,65 (o valor estimado só pela Tabela 1, mapeamento primário): "
+                 f"Tabela 1 SSE {br(l['sse_t1'], 1)} ({int(l['n_t1'])}/{p['tabela1']['n_celulas']}), "
+                 f"Tabela 2 SSE {br(l['sse_t2'], 1)} ({int(l['n_t2'])}/{p['tabela2']['n_celulas']}).")
+    g0 = LogNormal(0.0998)
+    t += ["",
+          "## Contraste com a leitura literal de CV = 10%\n",
+          "Se a lognormal tivesse coeficiente de variação 10% (σ/μ = 0,1), β ≈ 0,0998 e a "
+          f"assimetria seria γ1 = {br(g0.assimetria)} (γ2 = {br(g0.curtose)}), quase simétrica. "
+          "As taxas de rejeição publicadas pedem uma população bem mais assimétrica, com os γ1 "
+          "e γ2 de β* na tabela acima.\n"]
+    (saida / "achado3.md").write_text("\n".join(t), encoding="utf-8")
+    return res

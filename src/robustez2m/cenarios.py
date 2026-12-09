@@ -45,9 +45,10 @@ def reproducao_artigo(beta_lognormal: float, n_rep: int = 2000, B: int = 2000) -
     return [Bloco(p, n1, n2, n_rep, B) for p in pops for n1, n2 in COMBINACOES]
 
 
-def varredura_lognormal(betas, combinacoes, n_rep: int = 2000, B: int = 2000) -> list[Bloco]:
+def varredura_lognormal(betas, combinacoes, n_rep: int = 2000, B: int = 2000,
+                        ks: tuple[int, ...] = (0,)) -> list[Bloco]:
     return [
-        Bloco(LogNormal(b), n1, n2, n_rep, B, ks=(0,))
+        Bloco(LogNormal(b), n1, n2, n_rep, B, ks=tuple(ks))
         for b in betas
         for n1, n2 in combinacoes
     ]

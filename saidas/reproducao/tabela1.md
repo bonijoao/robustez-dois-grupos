@@ -1,4 +1,4 @@
-<!-- populacoes simuladas: exponencial, lognormal(beta=1.65), normal, weibull(forma=2); lognormal com beta = 1.65 (o usado nesta reproducao; estimado no achado 3) -->
+<!-- populacoes simuladas: exponencial, lognormal(beta=1.56), normal, weibull(forma=2); lognormal com beta = 1.56 (o usado nesta reproducao; estimado no achado 3) -->
 
 Formato da celula: simulado (publicado); * = fora do IC de 99% (Clopper-Pearson) do valor publicado.
 
@@ -8,7 +8,7 @@ Formato da celula: simulado (publicado); * = fora do IC de 99% (Clopper-Pearson)
 |---|---|---|---|---|---|---|
 | normal | 5.0 (4.9) | 2.5 (4.9)* | 5.3 (5.2) | 1.1 (0.9) | 0.5 (0.9) | 1.5 (0.9) |
 | exponencial | 2.3 (3.7)* | 1.3 (3.6)* | 4.0 (5.4)* | 0.4 (0.7) | 0.1 (0.7)* | 0.8 (0.8) |
-| lognormal | 1.3 (0.8) | 0.9 (0.8) | 2.8 (2.5) | 0.1 (0.1) | 0.1 (0.1) | 0.5 (0.2) |
+| lognormal | 1.1 (0.8) | 0.8 (0.8) | 2.7 (2.5) | 0.1 (0.1) | 0.0 (0.1)* | 0.3 (0.2) |
 | weibull | 4.1 (4.5) | 2.4 (4.5)* | 4.8 (5.0) | 0.8 (1.0) | 0.2 (1.0)* | 1.1 (0.9) |
 
 ### n1 = 5, n2 = 20, k = 0
@@ -17,7 +17,7 @@ Formato da celula: simulado (publicado); * = fora do IC de 99% (Clopper-Pearson)
 |---|---|---|---|---|---|---|
 | normal | 6.0 (5.2) | 2.6 (4.8)* | 5.5 (5.1) | 1.4 (1.2) | 0.1 (0.8)* | 0.9 (1.1) |
 | exponencial | 6.6 (7.7) | 2.7 (4.5)* | 4.8 (5.4) | 2.4 (2.9) | 0.0 (0.6)* | 1.1 (1.1) |
-| lognormal | 8.2 (7.0) | 2.2 (1.7) | 5.0 (3.1)* | 2.0 (0.9)* | 0.1 (0.1) | 1.0 (0.2)* |
+| lognormal | 6.3 (7.0) | 1.2 (1.7) | 5.7 (3.1)* | 1.1 (0.9) | 0.0 (0.1)* | 1.5 (0.2)* |
 | weibull | 7.5 (5.3)* | 2.8 (5.0)* | 5.1 (5.0) | 1.8 (1.4) | 0.1 (0.7)* | 1.3 (0.9) |
 
 ### n1 = 10, n2 = 10, k = 0
@@ -26,7 +26,7 @@ Formato da celula: simulado (publicado); * = fora do IC de 99% (Clopper-Pearson)
 |---|---|---|---|---|---|---|
 | normal | 5.2 (5.4) | 3.5 (5.4)* | 5.1 (5.5) | 1.2 (1.2) | 0.7 (1.1) | 1.2 (1.2) |
 | exponencial | 3.6 (3.6) | 2.8 (3.1) | 4.3 (4.5) | 0.3 (0.8)* | 0.0 (0.5)* | 0.5 (0.9) |
-| lognormal | 0.9 (1.6)* | 0.9 (1.5) | 2.1 (3.5)* | 0.0 (0.1)* | 0.0 (0.1)* | 0.1 (0.3)* |
+| lognormal | 1.8 (1.6) | 1.6 (1.5) | 3.0 (3.5) | 0.1 (0.1) | 0.0 (0.1)* | 0.5 (0.3) |
 | weibull | 4.4 (4.8) | 3.7 (4.8) | 4.7 (5.0) | 0.9 (0.8) | 0.5 (0.8) | 1.1 (0.9) |
 
 ### n1 = 20, n2 = 20, k = 0
@@ -35,7 +35,7 @@ Formato da celula: simulado (publicado); * = fora do IC de 99% (Clopper-Pearson)
 |---|---|---|---|---|---|---|
 | normal | 4.2 (5.4) | 3.5 (5.4)* | 4.0 (5.3)* | 0.8 (1.2) | 0.4 (1.2)* | 0.8 (1.1) |
 | exponencial | 4.5 (4.0) | 3.9 (3.7) | 4.7 (4.3) | 0.7 (0.7) | 0.5 (0.7) | 0.9 (0.8) |
-| lognormal | 1.9 (2.1) | 1.8 (1.9) | 2.8 (3.5) | 0.1 (0.1) | 0.1 (0.1) | 0.3 (0.5) |
+| lognormal | 2.9 (2.1) | 2.6 (1.9) | 3.6 (3.5) | 0.1 (0.1) | 0.1 (0.1) | 0.3 (0.5) |
 | weibull | 5.2 (4.2) | 4.5 (4.1) | 5.0 (4.2) | 0.8 (0.9) | 0.5 (0.9) | 0.8 (1.0) |
 
 ### n1 = 60, n2 = 60, k = 0
@@ -44,5 +44,5 @@ Formato da celula: simulado (publicado); * = fora do IC de 99% (Clopper-Pearson)
 |---|---|---|---|---|---|---|
 | normal | 5.1 (5.5) | 4.8 (5.5) | 5.0 (5.5) | 0.8 (1.1) | 0.8 (1.1) | 0.8 (1.1) |
 | exponencial | 4.6 (4.2) | 4.5 (4.1) | 4.8 (4.3) | 0.9 (0.8) | 0.8 (0.8) | 1.1 (0.9) |
-| lognormal | 3.4 (3.0) | 3.2 (3.0) | 4.5 (3.9) | 0.2 (0.2) | 0.2 (0.2) | 0.4 (0.6) |
+| lognormal | 3.0 (3.0) | 3.0 (3.0) | 4.0 (3.9) | 0.1 (0.2) | 0.1 (0.2) | 0.5 (0.6) |
 | weibull | 4.7 (5.7) | 4.4 (5.7)* | 4.7 (5.6) | 0.8 (1.1) | 0.7 (1.0) | 0.8 (1.1) |

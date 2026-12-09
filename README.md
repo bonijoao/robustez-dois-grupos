@@ -10,14 +10,16 @@ comece por `saidas/reproducao/LEIAME.md`.
 
 ## Como regenerar
 
-Na raiz do repositório, nesta ordem (a varredura do β da lognormal precede a reprodução
-final, que usa o β encontrado):
+Na raiz do repositório, nesta ordem (as varreduras do β da lognormal, só pela Tabela 1 e
+conjunta com a Tabela 2, precedem a reprodução final, que usa o β conjunto; a segunda
+varredura refina a grade em passo 0,01 em torno do mínimo):
 
     uv sync
-    uv run python -m robustez2m.cli achado3 --pasta resultados/varredura_lognormal --saida saidas/reproducao --processos 2
-    uv run python -m robustez2m.cli reproducao --beta-lognormal 1.65 --pasta resultados/reproducao_final_b165 --processos 2
-    uv run python -m robustez2m.cli relatorio-reproducao --pasta resultados/reproducao_final_b165 --saida saidas/reproducao
-    uv run python -m robustez2m.cli achado4 --pasta resultados/reproducao_final_b165 --saida saidas/reproducao
+    uv run python -m robustez2m.cli achado3 --betas 0.1:2.0:0.05 --pasta resultados/varredura_lognormal --pasta-k resultados/varredura_lognormal_k --saida saidas/reproducao --processos 2
+    uv run python -m robustez2m.cli achado3 --betas 1.50:1.70:0.01 --pasta resultados/varredura_lognormal --pasta-k resultados/varredura_lognormal_k --saida saidas/reproducao --processos 2
+    uv run python -m robustez2m.cli reproducao --beta-lognormal 1.56 --pasta resultados/reproducao_final_conjunto --processos 2
+    uv run python -m robustez2m.cli relatorio-reproducao --pasta resultados/reproducao_final_conjunto --saida saidas/reproducao --varredura-k resultados/varredura_lognormal_k
+    uv run python -m robustez2m.cli achado4 --pasta resultados/reproducao_final_conjunto --saida saidas/reproducao
 
 Os resultados brutos (`resultados/`, um Parquet por bloco) não vão para o Git. Os testes
 rodam com `uv run pytest`.

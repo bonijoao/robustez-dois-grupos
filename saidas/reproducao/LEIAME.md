@@ -23,19 +23,22 @@ Linha de base: o critério confronta o valor simulado apenas com o IC de 99% do 
 
 ## β da lognormal (Achado 3)
 
-O artigo não informa o β (desvio-padrão na escala log). Ele foi estimado por varredura (`achado3.md`, `achado3.csv`, `achado3.png`) minimizando o SSE contra as 30 células lognormais da Tabela 1: β* = 1,65 (SSE 7,6) no mapeamento primário (nominal) e β* = 1,55 (SSE 30,2) no alternativo (t(Satt) e t(Glmin) = t agrupado). A estimativa e a comparação com as tabelas usam o mesmo mapeamento. O piso de ruído de Monte Carlo e a faixa plana da curva estão em `achado3.md`.
+O artigo não informa o β (desvio-padrão na escala log). Ele foi estimado por varredura (`achado3.md`, `achado3.csv`, `achado3.png`). Só com as 30 células lognormais da Tabela 1 (k = 0): β* = 1,56 (SSE 5,6) no mapeamento primário (nominal) e β* = 1,57 (SSE 23,3) no alternativo (t(Satt) e t(Glmin) = t agrupado).
 
-A reprodução usa β = 1,65 (identificador `lognormal(beta=1.65)`; γ1 = 64,93, γ2 = 61375,14).
+O poder em k = 1 é muito mais sensível a β do que o erro tipo I, então o β final vem do ajuste conjunto das Tabelas 1 e 2 (66 células lognormais), no mapeamento primário: β*(Tabela 1) = 1,56 (faixa 1,30 a 1,69), β*(Tabela 2) = 1,56 (faixa 1,54 a 1,60) e β* conjunto = 1,56 (SSE 534,7 contra piso de ruído 60,4; faixa SSE ≤ mínimo + 2 dp: 1,54 a 1,60). Em β* conjunto, 26/30 células da Tabela 1 e 23/36 da Tabela 2 ficam dentro do IC. A comparação com as tabelas usa o mesmo mapeamento da estimativa. O piso de ruído e as faixas estão em `achado3.md`.
+
+A reprodução usa β = 1,56 (identificador `lognormal(beta=1.56)`; γ1 = 43,21, γ2 = 20235,54).
 
 ## Como regenerar
 
-Na raiz do repositório, nesta ordem (a varredura do β precede a reprodução final, que usa o β encontrado):
+Na raiz do repositório, nesta ordem (a varredura do β precede a reprodução final, que usa o β encontrado, e a segunda varredura refina a grade em passo 0,01 em torno do mínimo):
 
     uv sync
-    uv run python -m robustez2m.cli achado3 --pasta resultados/varredura_lognormal --saida saidas/reproducao --processos 2
-    uv run python -m robustez2m.cli reproducao --beta-lognormal 1.65 --pasta resultados/reproducao_final_b165 --processos 2
-    uv run python -m robustez2m.cli relatorio-reproducao --pasta resultados/reproducao_final_b165 --saida saidas/reproducao
-    uv run python -m robustez2m.cli achado4 --pasta resultados/reproducao_final_b165 --saida saidas/reproducao
+    uv run python -m robustez2m.cli achado3 --betas 0.1:2.0:0.05 --pasta resultados/varredura_lognormal --pasta-k resultados/varredura_lognormal_k --saida saidas/reproducao --processos 2
+    uv run python -m robustez2m.cli achado3 --betas 1.50:1.70:0.01 --pasta resultados/varredura_lognormal --pasta-k resultados/varredura_lognormal_k --saida saidas/reproducao --processos 2
+    uv run python -m robustez2m.cli reproducao --beta-lognormal 1.56 --pasta resultados/reproducao_final_conjunto --processos 2
+    uv run python -m robustez2m.cli relatorio-reproducao --pasta resultados/reproducao_final_conjunto --saida saidas/reproducao --varredura-k resultados/varredura_lognormal_k
+    uv run python -m robustez2m.cli achado4 --pasta resultados/reproducao_final_conjunto --saida saidas/reproducao
 
 R = B = 2000 em todos os passos; `--processos` limita o paralelismo.
 
@@ -49,14 +52,14 @@ Cada bloco tem uma semente derivada do seu identificador (não da ordem de execu
 |---|---|---|
 | normal | 23/30 | 22/36 |
 | exponencial | 22/30 | 16/36 |
-| lognormal (β = 1,65) | 22/30 | 12/36 |
+| lognormal (β = 1,56) | 25/30 | 24/36 |
 | weibull | 24/30 | 22/36 |
 
 Normal, k = 0: 23 das 30 células simuladas ficam dentro do IC de 99% do valor publicado (coluna `concorda`). As 7 de fora: t(Glmin), 6: (5,20) a 5% (2,65 contra 4,80), (5,5) a 5% (2,50 contra 4,90), (10,10) a 5% (3,45 contra 5,40), (20,20) a 5% (3,50 contra 5,40), (5,20) a 1% (0,05 contra 0,85), (20,20) a 1% (0,40 contra 1,20); t(Boot), 1: (20,20) a 5% (4,05 contra 5,35). Contra os IC nominais fixos [3,83; 6,39] (5%) e [0,52; 1,73] (1%), são 7 fora: t(Glmin) em (5,20) a 5% (2,65), t(Glmin) em (5,5) a 5% (2,50), t(Glmin) em (10,10) a 5% (3,45), t(Glmin) em (20,20) a 5% (3,50), t(Glmin) em (5,20) a 1% (0,05), t(Glmin) em (5,5) a 1% (0,50), t(Glmin) em (20,20) a 1% (0,40).
 
-Lognormal, Tabela 1: 22 de 30 dentro do IC (t(Satt) 7/10, t(Glmin) 9/10, t(Boot) 6/10). Fora: t(Satt), 3: (10,10) a 5% (0,95 contra 1,60), (5,20) a 1% (2,05 contra 0,90), (10,10) a 1% (0,00 contra 0,10); t(Glmin), 1: (10,10) a 1% (0,00 contra 0,10); t(Boot), 4: (5,20) a 5% (4,95 contra 3,15), (10,10) a 5% (2,15 contra 3,50), (5,20) a 1% (1,00 contra 0,25), (10,10) a 1% (0,10 contra 0,35).
+Lognormal, Tabela 1: 25 de 30 dentro do IC (t(Satt) 10/10, t(Glmin) 7/10, t(Boot) 8/10). Fora: t(Glmin), 3: (5,20) a 1% (0,00 contra 0,05), (5,5) a 1% (0,00 contra 0,05), (10,10) a 1% (0,00 contra 0,10); t(Boot), 2: (5,20) a 5% (5,65 contra 3,15), (5,20) a 1% (1,50 contra 0,25).
 
-Lognormal, Tabela 2: 12 de 36. Fora: t(Satt), 9: (5,5) a 5% com k = 1 (67,95 contra 61,50), (20,20) a 5% com k = 1 (59,05 contra 47,90), (5,20) a 5% com k = 1 (70,65 contra 64,85), (5,5) a 1% com k = 1 (50,50 contra 42,80), (5,5) a 1% com k = 4 (89,70 contra 87,55), (20,20) a 1% com k = 1 (42,75 contra 32,85), (20,20) a 1% com k = 4 (93,15 contra 91,60), (5,20) a 1% com k = 1 (58,80 contra 51,75), (5,20) a 1% com k = 4 (90,40 contra 87,90); t(Glmin), 7: (5,5) a 5% com k = 1 (64,90 contra 61,15), (20,20) a 5% com k = 1 (58,00 contra 47,50), (5,20) a 5% com k = 1 (64,30 contra 60,55), (20,20) a 1% com k = 1 (40,55 contra 32,15), (20,20) a 1% com k = 4 (93,00 contra 91,35), (5,20) a 1% com k = 1 (43,60 contra 40,50), (5,20) a 1% com k = 4 (87,75 contra 85,65); t(Boot), 8: (5,5) a 5% com k = 1 (74,75 contra 66,35), (20,20) a 5% com k = 1 (63,20 contra 51,65), (5,20) a 5% com k = 4 (95,85 contra 93,95), (5,5) a 1% com k = 1 (61,75 contra 49,00), (5,5) a 1% com k = 4 (94,15 contra 90,75), (20,20) a 1% com k = 1 (51,20 contra 38,20), (20,20) a 1% com k = 4 (95,20 contra 93,65), (5,20) a 1% com k = 1 (45,95 contra 52,60).
+Lognormal, Tabela 2: 24 de 36. Fora: t(Satt), 1: (20,20) a 5% com k = 1 (51,45 contra 47,90); t(Glmin), 4: (5,5) a 5% com k = 1 (57,90 contra 61,15), (20,20) a 5% com k = 1 (50,50 contra 47,50), (5,5) a 1% com k = 1 (36,00 contra 41,90), (5,20) a 1% com k = 1 (33,20 contra 40,50); t(Boot), 7: (5,5) a 5% com k = 1 (70,15 contra 66,35), (20,20) a 5% com k = 1 (55,65 contra 51,65), (5,20) a 5% com k = 1 (57,40 contra 65,95), (5,5) a 1% com k = 1 (53,40 contra 49,00), (5,5) a 1% com k = 4 (92,75 contra 90,75), (20,20) a 1% com k = 1 (42,75 contra 38,20), (5,20) a 1% com k = 1 (36,15 contra 52,60).
 
 
 ## Achado 5: Tabela 2, normal, (5,5), k = 4, α = 1%
