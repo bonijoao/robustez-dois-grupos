@@ -34,10 +34,13 @@ devem ser lidas com essa ressalva.
 | lognormal (β provisório) | 18/30 | 4/36 |
 | weibull | 24/30 | 22/36 |
 
-Normal, k = 0: 23 das 30 células simuladas ficam dentro dos IC nominais
-[3,82; 6,39] (5%) e [0,52; 1,73] (1%). As 7 que ficam fora são todas do t com gl
-mínimo, abaixo do limite inferior (conservador): (5,20), (5,5), (10,10), (20,20)
-a 5% e (5,20), (5,5), (20,20) a 1%.
+Normal, k = 0: 23 das 30 células simuladas ficam dentro do IC de 99% do valor
+publicado (coluna `concorda`). As 7 de fora ficam todas abaixo do limite inferior:
+6 do t(Glmin), em (5,20), (5,5), (10,10) e (20,20) a 5% e em (5,20) e (20,20) a 1%,
+e 1 do t(Boot), em (20,20) a 5% (4,05 contra limite inferior de 4,14).
+Contra os IC nominais fixos [3,82; 6,39] (5%) e [0,52; 1,73] (1%), também são 7 fora,
+mas todas do t(Glmin) (as 6 acima mais (5,5) a 1%, com 0,50), e o t(Boot) em (20,20)
+fica dentro (4,05).
 
 ## Achado 5: Tabela 2, normal, (5,5), k = 4, α = 1%
 
@@ -48,13 +51,20 @@ deles e são incompatíveis com os 93,6% publicados para o mesmo cenário a 5% e
 a tendência das demais células; trata-se, provavelmente, de erro tipográfico do
 artigo. Nenhum dos três valores simulados concorda com o publicado.
 
-Das 36 células normais da Tabela 2 (3 combinações x k in {1, 4} x 3 testes x 2 níveis),
-24 ficam a menos de 2 p.p. do poder teórico. As outras 12 são: t(Satt) em (5,20) k = 4
-a 5% (89,7 contra 96,9), (5,5) k = 4 a 1% (o Achado 5) e (5,20) k = 4 a 1% (63,8 contra 87,1);
-t(Boot) tem 70,25 contra 72,04, dentro de 2 p.p.;
-as demais 9 são todas do t(Glmin), cuja simulação (gl = min(n1, n2) - 1) tem
-poder bem abaixo do teórico do t agrupado quando n1 = 5. Note que os valores
-publicados de Glmin nessas células estão próximos do poder teórico do t agrupado
-(p. ex., 93,65 em (5,5), k = 4, 5%) e não do que o nosso teste de gl mínimo produz
-(84,5); isso indica que a coluna "Glmin" do artigo pode não corresponder a esse
+Das 36 células normais da Tabela 2 (3 combinações x k em {1, 4} x 3 testes x 2 níveis),
+24 ficam a menos de 2 p.p. do poder teórico. As 12 que ficam fora (diferença simulado
+menos teórico) são:
+
+- t(Satt), 3 células: (5,20) k = 4 a 5% (89,70 contra 96,91); (5,5) k = 4 a 1%, o Achado 5
+  (67,55 contra 72,04); (5,20) k = 4 a 1% (63,80 contra 87,09).
+- t(Glmin), 9 células: (5,5) k = 1 a 5% (8,70 contra 14,33); (5,5) k = 4 a 5% (84,50 contra 93,67);
+  (5,20) k = 1 a 5% (9,15 contra 16,01); (5,20) k = 4 a 5% (84,95 contra 96,91);
+  (5,5) k = 1 a 1% (0,80 contra 3,93); (5,5) k = 4 a 1% (39,50 contra 72,04);
+  (5,20) k = 1 a 1% (1,05 contra 5,01); (5,20) k = 4 a 1% (39,65 contra 87,09);
+  e (20,20) k = 4 a 1% (86,50 contra 89,39, a única com n1 = 20).
+- t(Boot): nenhuma (inclusive no Achado 5, 70,25 contra 72,04).
+
+Os valores publicados de Glmin nessas células estão próximos do poder teórico do t
+agrupado (p. ex., 93,65 em (5,5), k = 4, 5%) e não do que o nosso teste de gl mínimo
+produz (84,50); isso indica que a coluna "Glmin" do artigo pode não corresponder a esse
 teste, ponto a investigar à parte (Tarefa 8, mapeamento de colunas).
