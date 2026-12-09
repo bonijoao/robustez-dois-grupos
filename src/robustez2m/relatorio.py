@@ -469,14 +469,15 @@ def gerar(pasta: Path, saida: Path, varredura: Path | None = None,
     figura1(resumo, saida / "figura1.png")
     figura2(resumo, saida / "figura2.png")
     curvas = None
-    conjunto = janela = None
+    conjunto = janela = curva_conj = None
     if _tem_blocos(varredura):
         curvas = _curvas_varredura(varredura)[1]
         if _tem_blocos(varredura_k):
             r1, r2, cj = curvas_conjuntas(varredura, varredura_k)
             conjunto = {c: resumo_curva(cj["primario"], c, r1, r2, MAPA_PRIMARIO) for c in CURVAS}
             janela = _janela_refinada(cj["primario"])
-    (saida / "LEIAME.md").write_text(texto_leiame(comps, beta, curvas, conjunto, janela),
+            curva_conj = cj["primario"]
+    (saida / "LEIAME.md").write_text(texto_leiame(comps, beta, curvas, conjunto, janela, curva_conj),
                                      encoding="utf-8")
 
 
@@ -520,7 +521,8 @@ PASTA_FINAL = "resultados/reproducao_final_conjunto"
 def texto_leiame(comps: dict[str, pd.DataFrame], beta: float | None,
                  curvas: dict[str, pd.DataFrame] | None,
                  conjunto: dict[str, dict] | None = None,
-                 janela: tuple[float, float] | None = None) -> str:
+                 janela: tuple[float, float] | None = None,
+                 curva_conjunta: pd.DataFrame | None = None) -> str:
     """LEIAME das saídas; todo número vem dos quadros ``comps`` (tabela1, tabela2) e das curvas."""
     t1, t2 = comps["tabela1"], comps["tabela2"]
     lin = ["# Reprodução de Silva e Ferreira (2002): saídas\n",
@@ -566,6 +568,9 @@ def texto_leiame(comps: dict[str, pd.DataFrame], beta: float | None,
                     f"Tabela 1 e {j['n_t2']}/{j['n_cel_t2']} da Tabela 2 ficam dentro do IC. A "
                     "comparação com as tabelas usa o mesmo mapeamento da estimativa. O piso de "
                     "ruído e as faixas estão em `achado3.md`.\n"]
+            ln = {k: comps[k][comps[k]["dist"] == "lognormal"] for k in ("tabela1", "tabela2")}
+            fin = {"t1": int(ln["tabela1"]["concorda"].sum()), "t2": int(ln["tabela2"]["concorda"].sum())}
+            lin += [x + "\n" for x in texto_ajuste(conjunto, curva_conjunta, fin)]
         else:
             lin += ["O piso de ruído de Monte Carlo e a faixa plana da curva estão em `achado3.md`.\n"]
     if beta is not None:
@@ -588,7 +593,8 @@ def texto_leiame(comps: dict[str, pd.DataFrame], beta: float | None,
     kk = " --varredura-k resultados/varredura_lognormal_k" if conjunto is not None else ""
     lin += ["## Como regenerar\n",
             "Na raiz do repositório, nesta ordem (a varredura do β precede a reprodução final, "
-            "que usa o β encontrado"
+            "que usa o β encontrado; o primeiro `achado3` roda também a varredura com k = 1 e 4 "
+            "(`--pasta-k`)"
             + (", e a segunda varredura refina a grade em passo 0,01 em torno do mínimo" if janela else "")
             + "):\n",
             "    uv sync", *passos,
@@ -860,6 +866,50 @@ def resumo_curva(d: pd.DataFrame, curva: str, r1: pd.DataFrame, r2: pd.DataFrame
             "grade_lo": float(d["beta"].min()), "grade_hi": float(d["beta"].max())}
 
 
+def texto_ajuste(res: dict[str, dict], d: pd.DataFrame, comps_final: dict | None = None,
+                 curto: bool = False) -> list[str]:
+    """Parágrafos sobre o desajuste do modelo e a sensibilidade a β (tudo calculado).
+
+    ``res``: {curva: resumo_curva} do mapeamento primário; ``d``: curva conjunta."""
+    a, b, j = (res[k] for k in CURVAS)
+    razao = j["sse"] / j["piso"]
+    n_dp = (j["sse"] - j["piso"]) / j["dp"]
+    razao2 = b["sse"] / b["piso"]
+    n_dp2 = (b["sse"] - b["piso"]) / b["dp"]
+    razao1 = a["sse"] / a["piso"]
+    parte_t2 = b["sse"] / j["sse"]
+    sens = []
+    for dlt in (-0.05, 0.05):
+        l = d.loc[(d["beta"] - (j["beta"] + dlt)).abs().idxmin()]
+        sens.append((l["beta"], l["sse_t1"], l["sse_t2"]))
+    sens_txt = "; ".join(f"em β = {br(x)}, Tabela 1 {br(s1, 1)} e Tabela 2 {br(s2, 1)}"
+                         for x, s1, s2 in sens)
+    razoes = [s2 / s1 for _, s1, s2 in sens]
+    lin = [f"Ajuste do modelo. No β* conjunto o SSE ({br(j['sse'], 1)}) é {br(razao, 1)} vezes o piso "
+           f"de ruído ({br(j['piso'], 1)}), ou {br(n_dp, 1)} dp acima dele. Na Tabela 2 sozinha, "
+           f"{br(razao2, 1)} vezes ({br(n_dp2, 1)} dp acima); na Tabela 1, {br(razao1, 1)} vezes. Logo "
+           "a família lognormal(β) não reproduz a Tabela 2 no nível do ruído de Monte Carlo, e a faixa "
+           "SSE ≤ mínimo + 2 dp mede só o ruído: ela é condicional ao modelo e subestima a incerteza "
+           "sobre β, não é um intervalo de confiança.",
+           f"O mínimo conjunto vem quase todo da Tabela 2: {br(b['sse'], 1)} dos {br(j['sse'], 1)} "
+           f"({br(100 * parte_t2, 0)}%). Por isso β*(Tabela 1) = β*(Tabela 2) pouco significa: a curva da "
+           f"Tabela 1 é plana (faixa {br(a['faixa_lo'])} a {br(a['faixa_hi'])}) e qualquer β nessa faixa "
+           "lhe serve, de modo que a Tabela 2 escolhe sozinha.",
+           f"Sensibilidade do poder em k = 1 e 4 a β: {sens_txt}. A razão SSE da Tabela 2 sobre a da "
+           f"Tabela 1 nesses pontos é {br(razoes[0], 0)} e {br(razoes[1], 0)}.",
+           ]
+    if comps_final is not None:
+        lin.append(
+            f"Contagens de concordância em β = {br(j['beta'])}: {j['n_t1']}/{j['n_cel_t1']} (Tabela 1) e "
+            f"{j['n_t2']}/{j['n_cel_t2']} (Tabela 2) vêm dos blocos da varredura; a tabela de "
+            f"concordância geral deste LEIAME ({comps_final['t1']}/{j['n_cel_t1']} e "
+            f"{comps_final['t2']}/{j['n_cel_t2']}) vem dos blocos da reprodução final. Os dois "
+            "conjuntos de blocos têm sementes distintas (a semente depende do identificador do "
+            "bloco), isto é, realizações diferentes de Monte Carlo para o mesmo β; a diferença é "
+            "ruído de simulação.")
+    return lin
+
+
 def _figura_conjunta(cj: dict[str, pd.DataFrame], res: dict, mapas, caminho: Path) -> None:
     fig, eixos = plt.subplots(1, len(cj), figsize=(6.5 * len(cj), 4.8), sharey=True)
     for ax, (nome, d) in zip(eixos if len(cj) > 1 else [eixos], cj.items()):
@@ -950,6 +1000,11 @@ def gerar_achado3_conjunto(pasta: Path, pasta_k: Path, saida: Path,
                  f"{br(c['faixa_lo'])} a {br(c['faixa_hi'])}; nele a Tabela 1 tem SSE "
                  f"{br(c['sse_t1'], 1)} ({c['n_t1']}/{c['n_cel_t1']} dentro do IC) e a Tabela 2 "
                  f"{br(c['sse_t2'], 1)} ({c['n_t2']}/{c['n_cel_t2']}).")
+    t += ["", *[x + "\n" for x in texto_ajuste(res["primario"], cj["primario"])]]
+    t.append("Os β*, as faixas e as contagens acima vêm dos blocos da varredura. A reprodução final "
+             "(β arredondado a 2 casas) usa blocos novos, com outra realização de Monte Carlo; suas "
+             "contagens de concordância, em `LEIAME.md`, podem diferir das da varredura para o "
+             "mesmo β.\n")
     # estado em beta = 1,65 (valor anterior), se estiver na grade
     c0 = cj["primario"]
     if (c0["beta"] - 1.65).abs().min() < 1e-9:

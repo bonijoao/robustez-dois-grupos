@@ -27,11 +27,19 @@ O artigo não informa o β (desvio-padrão na escala log). Ele foi estimado por 
 
 O poder em k = 1 é muito mais sensível a β do que o erro tipo I, então o β final vem do ajuste conjunto das Tabelas 1 e 2 (66 células lognormais), no mapeamento primário: β*(Tabela 1) = 1,56 (faixa 1,30 a 1,69), β*(Tabela 2) = 1,56 (faixa 1,54 a 1,60) e β* conjunto = 1,56 (SSE 534,7 contra piso de ruído 60,4; faixa SSE ≤ mínimo + 2 dp: 1,54 a 1,60). Em β* conjunto, 26/30 células da Tabela 1 e 23/36 da Tabela 2 ficam dentro do IC. A comparação com as tabelas usa o mesmo mapeamento da estimativa. O piso de ruído e as faixas estão em `achado3.md`.
 
+Ajuste do modelo. No β* conjunto o SSE (534,7) é 8,9 vezes o piso de ruído (60,4), ou 31,3 dp acima dele. Na Tabela 2 sozinha, 9,5 vezes (31,4 dp acima); na Tabela 1, 1,2 vezes. Logo a família lognormal(β) não reproduz a Tabela 2 no nível do ruído de Monte Carlo, e a faixa SSE ≤ mínimo + 2 dp mede só o ruído: ela é condicional ao modelo e subestima a incerteza sobre β, não é um intervalo de confiança.
+
+O mínimo conjunto vem quase todo da Tabela 2: 529,2 dos 534,7 (99%). Por isso β*(Tabela 1) = β*(Tabela 2) pouco significa: a curva da Tabela 1 é plana (faixa 1,30 a 1,69) e qualquer β nessa faixa lhe serve, de modo que a Tabela 2 escolhe sozinha.
+
+Sensibilidade do poder em k = 1 e 4 a β: em β = 1,51, Tabela 1 12,4 e Tabela 2 777,7; em β = 1,61, Tabela 1 6,6 e Tabela 2 655,3. A razão SSE da Tabela 2 sobre a da Tabela 1 nesses pontos é 62 e 100.
+
+Contagens de concordância em β = 1,56: 26/30 (Tabela 1) e 23/36 (Tabela 2) vêm dos blocos da varredura; a tabela de concordância geral deste LEIAME (25/30 e 24/36) vem dos blocos da reprodução final. Os dois conjuntos de blocos têm sementes distintas (a semente depende do identificador do bloco), isto é, realizações diferentes de Monte Carlo para o mesmo β; a diferença é ruído de simulação.
+
 A reprodução usa β = 1,56 (identificador `lognormal(beta=1.56)`; γ1 = 43,21, γ2 = 20235,54).
 
 ## Como regenerar
 
-Na raiz do repositório, nesta ordem (a varredura do β precede a reprodução final, que usa o β encontrado, e a segunda varredura refina a grade em passo 0,01 em torno do mínimo):
+Na raiz do repositório, nesta ordem (a varredura do β precede a reprodução final, que usa o β encontrado; o primeiro `achado3` roda também a varredura com k = 1 e 4 (`--pasta-k`), e a segunda varredura refina a grade em passo 0,01 em torno do mínimo):
 
     uv sync
     uv run python -m robustez2m.cli achado3 --betas 0.1:2.0:0.05 --pasta resultados/varredura_lognormal --pasta-k resultados/varredura_lognormal_k --saida saidas/reproducao --processos 2

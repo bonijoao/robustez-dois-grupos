@@ -147,6 +147,20 @@ def test_ids_de_varredura_com_ks_padrao_nao_mudam():
     a = cenarios.varredura_lognormal([0.5, 1.61], [(5, 5)], 10, 10)
     b = cenarios.varredura_lognormal([0.5, 1.61], [(5, 5)], 10, 10, ks=(0,))
     assert [x.id for x in a] == [x.id for x in b]
-    assert a[1].id.startswith("lognormal(beta=1.61)|")
+    assert a[1].id == "lognormal(beta=1.61)|n1=5|n2=5|R=10|B=10|k=0"
     c = cenarios.varredura_lognormal([0.5], [(5, 5)], 10, 10, ks=(1, 4))
     assert c[0].id != a[0].id and c[0].id.endswith("k=1,4")
+
+
+def test_discrepancia_conjunta_descarta_beta_presente_em_uma_so_varredura():
+    from robustez2m import referencia
+    t1 = referencia.tabela1()
+    t2 = referencia.tabela2()
+    t1, t2 = t1[t1.dist == "lognormal"], t2[t2.dist == "lognormal"]
+    r1 = pd.DataFrame(_resumo_a_partir_de(t1, "lognormal(beta=0.5)")
+                      + _resumo_a_partir_de(t1, "lognormal(beta=0.6)"))
+    r2 = pd.DataFrame(_resumo_a_partir_de(t2, "lognormal(beta=0.5)")
+                      + _resumo_a_partir_de(t2, "lognormal(beta=0.7)"))
+    r = relatorio.discrepancia_lognormal_conjunta(r1, r2, relatorio.MAPA_PRIMARIO)
+    assert list(r.beta) == [0.5]
+    assert r.iloc[0].n_celulas == 66

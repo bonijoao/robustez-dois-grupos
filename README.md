@@ -12,7 +12,8 @@ comece por `saidas/reproducao/LEIAME.md`.
 
 Na raiz do repositório, nesta ordem (as varreduras do β da lognormal, só pela Tabela 1 e
 conjunta com a Tabela 2, precedem a reprodução final, que usa o β conjunto; a segunda
-varredura refina a grade em passo 0,01 em torno do mínimo):
+varredura refina a grade em passo 0,01 em torno do mínimo; cada `achado3` roda também a
+varredura com k = 1 e 4, por causa de `--pasta-k`):
 
     uv sync
     uv run python -m robustez2m.cli achado3 --betas 0.1:2.0:0.05 --pasta resultados/varredura_lognormal --pasta-k resultados/varredura_lognormal_k --saida saidas/reproducao --processos 2
