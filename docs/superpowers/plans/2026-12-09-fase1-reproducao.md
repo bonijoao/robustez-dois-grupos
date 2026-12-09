@@ -578,3 +578,30 @@ Contexto que o executor precisa: a spec supõe que a coluna t(Glmin) é o t agru
 ## Fora deste plano (Fase 2)
 
 Os testes de permutação, Yuen, bootstrap-t de Yuen, Wilcoxon–Mann–Whitney e Brunner–Munzel; o teste de invariância de reflexão; `fleishman.py` e o mapa da região viável; o portão de calibração; a grade no servidor; `fronteira.py`; e `artigo/artigo.qmd`. Também a criação do repositório remoto `bonijoao/robustez-dois-grupos`, que é uma ação externa e depende de confirmação.
+
+---
+
+## Adendo (2026-12-09): ajuste conjunto do β
+
+A spec (§7.4) manda minimizar a discrepância "contra as tabelas publicadas". A Tarefa 9 usou só a Tabela 1 (k = 0), onde a curva de SSE é plana (1,30 a 1,90). A revisão final mostrou que a Tabela 2 em k = 1 é muito mais sensível a β: com o mapeamento nominal, a discrepância média é cerca de 0 p.p. em β = 1,55 e de +5 a +8 p.p. em β = 1,65. A Tarefa 10 refaz o ajuste com as duas tabelas.
+
+### Task 10: β por ajuste conjunto das Tabelas 1 e 2
+
+**Files:**
+- Modify: `src/robustez2m/relatorio.py`, `src/robustez2m/cli.py`
+- Test: `tests/test_relatorio.py`
+- Regenerate: `saidas/reproducao/*`
+
+**Interfaces:**
+- Consumes: `cenarios.varredura_lognormal(betas, combinacoes, n_rep, B)` (aceitar um novo parâmetro `ks`, default `(0,)`, para não mudar os ids dos blocos k = 0 já rodados), `relatorio.comparar`, `relatorio.MAPA_PRIMARIO` (nominal), `referencia.tabela1()`, `referencia.tabela2()`.
+- Produces: `relatorio.discrepancia_lognormal_conjunta(resumo_t1: DataFrame, resumo_t2: DataFrame, mapa) -> DataFrame` com uma linha por β e as colunas `beta, sse_t1, n_t1, sse_t2, n_t2, sse, n_concorda, n_celulas`, onde `sse = sse_t1 + sse_t2` e `n_celulas = 66`.
+
+- [ ] **Step 1: Teste.** `test_discrepancia_conjunta_soma_t1_t2`: com dois β sintéticos, onde um bate exatamente com as Tabelas 1 e 2 e o outro está deslocado em +10 p.p. só na Tabela 2, o β exato tem `sse == 0` e `n_celulas == 66`, e o deslocado tem `sse_t1 == 0` e `sse_t2 > 0`.
+- [ ] **Step 2: Rodar o teste e ver falhar.**
+- [ ] **Step 3: Implementar** `discrepancia_lognormal_conjunta`, chamando `discrepancia_lognormal`/`comparar` por tabela, sem duplicar a lógica do IC. Acrescentar `ks` a `varredura_lognormal` (default `(0,)`).
+- [ ] **Step 4: Varredura k > 0.**
+  - Primeiro, os blocos k ∈ {1, 4} sobre as combinações da Tabela 2 ((5,5), (5,20), (20,20)), com β de 0,10 a 2,00 em passo 0,05, R = B = 2000 e `--processos 2`, na pasta `resultados/varredura_lognormal_k`.
+  - Depois, refinar com passo 0,01 em β* ± 0,05, nas duas varreduras: k = 0 sobre as 5 combinações da Tabela 1 em `resultados/varredura_lognormal`, e k ∈ {1, 4} em `resultados/varredura_lognormal_k`.
+- [ ] **Step 5: Relatório.** `achado3.md`/`.csv`/`.png` passam a mostrar três curvas de SSE × β: só Tabela 1, só Tabela 2 e conjunta. Cada curva traz o piso de ruído (E[SSE] sob taxas iguais, 30, 36 e 66 células), o β* conjunto, a faixa em que SSE ≤ min + 2·dp do SSE de ruído (computado) e γ1/γ2 em β*.
+- [ ] **Step 6: Reprodução final** com β* conjunto arredondado a 2 casas (`resultados/reproducao_final_conjunto`). Depois, `relatorio-reproducao` e `achado4` nessa pasta. LEIAME e README com o novo β e a sequência de comandos atualizada; todo número no texto vem de cálculo.
+- [ ] **Step 7: Suíte completa e commit.**

@@ -1,0 +1,63 @@
+"""Linha de comando: ``python -m robustez2m.cli reproducao ...``."""
+
+import argparse
+from pathlib import Path
+
+from . import cenarios, execucao, relatorio
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser(prog="robustez2m")
+    sub = ap.add_subparsers(dest="comando", required=True)
+    rep = sub.add_parser("reproducao", help="24 blocos da reprodução do artigo")
+    rep.add_argument("--processos", type=int, default=2)
+    rep.add_argument("--beta-lognormal", type=float, required=True,
+                     help="beta (desvio-padrao na escala log) da lognormal; obtido no achado3")
+    rep.add_argument("--pasta", type=Path, default=Path("resultados/reproducao"))
+    rep.add_argument("--n-rep", type=int, default=2000)
+    rep.add_argument("--B", type=int, default=2000)
+    rel = sub.add_parser("relatorio-reproducao", help="tabelas e figuras da reprodução")
+    rel.add_argument("--pasta", type=Path, default=Path("resultados/reproducao"))
+    rel.add_argument("--saida", type=Path, default=Path("saidas/reproducao"))
+    rel.add_argument("--varredura", type=Path, default=Path("resultados/varredura_lognormal"),
+                     help="pasta da varredura do beta (achado3), resumida no LEIAME se existir")
+    rel.add_argument("--varredura-k", type=Path, default=Path("resultados/varredura_lognormal_k"),
+                     help="varredura com k = 1 e 4 (Tabela 2); traz o beta conjunto ao LEIAME")
+    a4 = sub.add_parser("achado4", help="a quem pertencem as colunas t(Satt) e t(Glmin)")
+    a4.add_argument("--pasta", type=Path, default=Path("resultados/reproducao"))
+    a4.add_argument("--saida", type=Path, default=Path("saidas/reproducao"))
+    a3 = sub.add_parser("achado3", help="varredura do beta da lognormal contra a Tabela 1")
+    a3.add_argument("--betas", default="0.1:2.0:0.05", help="inicio:fim:passo")
+    a3.add_argument("--processos", type=int, default=2)
+    a3.add_argument("--pasta", type=Path, default=Path("resultados/varredura_lognormal"))
+    a3.add_argument("--pasta-k", type=Path, default=None,
+                    help="varredura com k = 1 e 4 sobre a Tabela 2; com ela o achado3 ajusta "
+                         "as duas tabelas em conjunto")
+    a3.add_argument("--saida", type=Path, default=Path("saidas/reproducao"))
+    a3.add_argument("--n-rep", type=int, default=2000)
+    a3.add_argument("--B", type=int, default=2000)
+    a = ap.parse_args(argv)
+    if a.comando == "achado3":
+        ini, fim, passo = (float(x) for x in a.betas.split(":"))
+        betas = [round(ini + i * passo, 4) for i in range(int(round((fim - ini) / passo)) + 1)]
+        combs = [(5, 20), (5, 5), (10, 10), (20, 20), (60, 60)]
+        execucao.executar(cenarios.varredura_lognormal(betas, combs, a.n_rep, a.B),
+                          a.pasta, a.processos)
+        if a.pasta_k is not None:
+            combs2 = [(5, 5), (5, 20), (20, 20)]
+            execucao.executar(cenarios.varredura_lognormal(betas, combs2, a.n_rep, a.B, ks=(1, 4)),
+                              a.pasta_k, a.processos)
+        relatorio.gerar_achado3(a.pasta, a.saida, pasta_k=a.pasta_k)
+        return
+    if a.comando == "achado4":
+        relatorio.gerar_achado4(a.pasta, a.saida)
+        return
+    if a.comando == "relatorio-reproducao":
+        relatorio.gerar(a.pasta, a.saida, a.varredura, a.varredura_k)
+        return
+    blocos = cenarios.reproducao_artigo(a.beta_lognormal, a.n_rep, a.B)
+    execucao.executar(blocos, a.pasta, a.processos)
+
+
+if __name__ == "__main__":
+    main()
