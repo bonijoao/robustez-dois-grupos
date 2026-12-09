@@ -1,0 +1,24 @@
+"""Linha de comando: ``python -m robustez2m.cli reproducao ...``."""
+
+import argparse
+from pathlib import Path
+
+from . import cenarios, execucao
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser(prog="robustez2m")
+    sub = ap.add_subparsers(dest="comando", required=True)
+    rep = sub.add_parser("reproducao", help="24 blocos da reprodução do artigo")
+    rep.add_argument("--processos", type=int, default=2)
+    rep.add_argument("--beta-lognormal", type=float, default=1.0)
+    rep.add_argument("--pasta", type=Path, default=Path("resultados/reproducao"))
+    rep.add_argument("--n-rep", type=int, default=2000)
+    rep.add_argument("--B", type=int, default=2000)
+    a = ap.parse_args(argv)
+    blocos = cenarios.reproducao_artigo(a.beta_lognormal, a.n_rep, a.B)
+    execucao.executar(blocos, a.pasta, a.processos)
+
+
+if __name__ == "__main__":
+    main()
