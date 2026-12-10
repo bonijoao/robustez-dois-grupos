@@ -82,3 +82,82 @@ def test_sobredispersao_usa_x2():
     aj = ajustar(d, "t_clas", 10, 10, 0.05)
     assert aj.pearson_dispersao > 1.5
     assert aj.resultado.scale > 1
+
+
+# ---- Task 2: malha, classificação, curvas, banda ----
+from pathlib import Path  # noqa: E402
+
+from robustez2m.fronteira import (  # noqa: E402
+    banda_bootstrap,
+    classificar,
+    curvas,
+    malha_viavel,
+    resumo_classes,
+)
+
+REGIAO = Path(__file__).resolve().parents[1] / "saidas" / "grade" / "regiao_viavel.csv"
+
+
+def _borda(regiao, g1):
+    v = regiao[regiao["viavel"]].groupby("g1")["g2"].min()
+    return np.interp(g1, v.index.to_numpy(), v.to_numpy())
+
+
+def test_malha_respeita_borda():
+    regiao = pd.read_csv(REGIAO)
+    m = malha_viavel(regiao)
+    assert (m["g2"].to_numpy() >= _borda(regiao, m["g1"].to_numpy()) - 1e-9).all()
+    chave = set(zip(m["g1"].round(6), m["g2"].round(6)))
+    assert (0.0, -1.2) not in chave
+    assert (0.25, -1.0) in chave
+    assert m["g1"].min() == 0.0 and m["g1"].max() == 3.0
+
+
+def test_classificar_bradley():
+    r = classificar(np.array([0.02, 0.025, 0.05, 0.075, 0.08]), 0.05)
+    assert list(r) == ["conservador", "robusto", "robusto", "robusto", "liberal"]
+
+
+class _Falso:
+    """Ajuste de mentira: usa o gancho prever_fn."""
+
+    resultado = None
+    taxa_agregada = 0.05
+
+    def prever_fn(self, g1, g2):
+        return norm.cdf(-1.645 + 0.05 * np.asarray(g2))
+
+
+def test_curva_superior_analitica():
+    regiao = pd.read_csv(REGIAO)
+    m = malha_viavel(regiao)
+    c = curvas(_Falso(), m, 0.05)
+    alvo = (norm.ppf(0.075) + 1.645) / 0.05
+    linhas = c["superior"]
+    assert linhas
+    for ln in linhas:
+        assert np.abs(ln[:, 1] - alvo).max() < 0.06
+    assert c["inferior"] == []  # 0,025 fica abaixo do g2 mínimo da malha
+    r = resumo_classes(_Falso(), m, 0.05)
+    assert r["borda_robusta"] == "superior"
+    assert abs(r["liberal"] + r["robusto"] + r["conservador"] - 1) < 1e-12
+
+
+def test_banda_bootstrap_reprodutivel():
+    rng = np.random.default_rng(5)
+    g1 = np.repeat(np.linspace(0, 2.5, 8), 10)
+    g2 = np.tile(np.linspace(-1, 10, 10), 8)
+    n_rep = np.full(80, 1000)
+    p = norm.cdf(-1.6 + 0.1 * g1 + 0.03 * g2)
+    dados = pd.DataFrame({"g1": g1, "g2": g2, "n_rep": n_rep, "n_rej": rng.binomial(n_rep, p)})
+    aj = ajustar(dados, "t_clas", 10, 10, 0.05)
+    malha = pd.DataFrame({"g1": g1, "g2": g2})
+    b1 = banda_bootstrap(aj, malha, 0.05, n_boot=50, semente=1)
+    b2 = banda_bootstrap(aj, malha, 0.05, n_boot=50, semente=1)
+    pd.testing.assert_frame_equal(b1, b2)
+    assert b1["p_robusto"].between(0, 1).all()
+    assert (b1["taxa_q025"] <= b1["taxa_mediana"]).all()
+    assert (b1["taxa_mediana"] <= b1["taxa_q975"]).all()
+    deg = Ajuste("x", 10, 10, 0.05, None, np.nan, np.nan, False, "", None, 0.05)
+    b3 = banda_bootstrap(deg, malha, 0.05, n_boot=5)
+    assert set(b3["p_robusto"]) == {1.0}
