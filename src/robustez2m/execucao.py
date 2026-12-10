@@ -56,14 +56,20 @@ def _metadados(b: Bloco, git_sha: str) -> dict[bytes, bytes]:
     return {k.encode(): json.dumps(v, ensure_ascii=False).encode("utf-8") for k, v in m.items()}
 
 
-def _rodar(args: tuple[Bloco, str, str]) -> str:
-    bloco, pasta, git_sha = args
+def gravar_bloco(bloco: Bloco, pasta: str | Path, git_sha: str,
+                 cronometro: dict[str, float] | None = None) -> None:
+    """Executa o bloco e grava o Parquet de forma atômica, com os metadados do bloco."""
     destino = Path(pasta) / bloco.arquivo
     tmp = destino.with_name(destino.name + ".tmp")
-    tabela = pa.Table.from_pandas(executar_bloco(bloco), preserve_index=False)
+    tabela = pa.Table.from_pandas(executar_bloco(bloco, cronometro=cronometro), preserve_index=False)
     meta = {**(tabela.schema.metadata or {}), **_metadados(bloco, git_sha)}
     pq.write_table(tabela.replace_schema_metadata(meta), tmp)
     os.replace(tmp, destino)
+
+
+def _rodar(args: tuple[Bloco, str, str]) -> str:
+    bloco, pasta, git_sha = args
+    gravar_bloco(bloco, pasta, git_sha)
     return bloco.id
 
 
