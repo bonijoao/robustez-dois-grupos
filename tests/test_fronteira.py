@@ -352,3 +352,54 @@ def test_cli_fronteira_sintetico(tmp_path):
     assert {"populacao", "dominio", "taxa_prev"} <= set(ve.columns)
     assert "—" in (saida / "tabela_leitura_5x5_a0.05.md").read_text(encoding="utf-8")
     assert "Co-Authored" not in (saida / "LEIAME.md").read_text(encoding="utf-8")
+
+
+def test_aviso_separa_escolhido_de_descartados(monkeypatch):
+    import robustez2m.fronteira as fr
+
+    real = fr._tentar
+
+    def com_aviso_em_d6(dados, y, d, scale=None):
+        res, ok, av, info = real(dados, y, d, scale)
+        return res, ok, (av + ["d=6: aviso simulado"] if d == 6 else av), info
+
+    monkeypatch.setattr(fr, "_tentar", com_aviso_em_d6)
+    d, _ = _dados_probit(seed=5, n_rep=2000)
+    # força d=6 fora: sem ele ser elegível, o escolhido é outro d
+    monkeypatch.setattr(fr, "GRAUS", (3, 4, 6))
+    orig = fr._tentar
+
+    def so_d6_ruim(dados, y, dd, scale=None):
+        res, ok, av, info = orig(dados, y, dd, scale)
+        return res, (ok and dd != 6), av, info
+
+    monkeypatch.setattr(fr, "_tentar", so_d6_ruim)
+    aj = fr.ajustar(d[["g1", "g2", "n_rej", "n_rep"]], "t_clas", 10, 10, 0.05)
+    assert aj.df != 6 and aj.convergiu
+    assert aj.aviso == ""
+    assert "d=6" in aj.aviso_descartados
+
+
+def test_ajustar_paralelo_igual_ao_serial():
+    from robustez2m.fronteira import ajustar_paralelo
+
+    partes = []
+    for i, teste in enumerate(["t_clas", "wmw", "bm"]):
+        d, _ = _dados_probit(seed=10 + i, n_rep=2000)
+        if teste == "bm":
+            d["n_rej"] = 0  # grupo degenerado
+        d["n1"], d["n2"], d["alfa"], d["teste"], d["k"] = 10, 10, 0.05, teste, 0
+        partes.append(d)
+    resumo = pd.concat(partes, ignore_index=True)
+    retido = pd.Series(np.arange(len(resumo)) % 5 == 0, index=resumo.index)
+    serial = ajustar_todos(resumo, retido)
+    par = ajustar_paralelo(resumo, retido, 2)
+    assert [a.teste for a in serial] == [a.teste for a in par]
+    g1 = np.linspace(0, 3, 15)
+    g2 = np.linspace(0, 10, 15)
+    for s, p in zip(serial, par):
+        assert s.df == p.df and s.convergiu == p.convergiu
+        assert s.aviso == p.aviso
+        np.testing.assert_allclose(prever(s, g1, g2), prever(p, g1, g2), rtol=1e-9, atol=1e-12)
+    bm = [a for a in par if a.teste == "bm"][0]
+    assert bm.resultado is None or not bm.convergiu

@@ -83,6 +83,7 @@ class Ajuste:
     resultado: object  # GLMResults, ou None no ajuste degenerado
     taxa_agregada: float = float("nan")
     design_info: object = None  # patsy DesignInfo do treino (nós das splines)
+    aviso_descartados: str = ""  # avisos dos d não escolhidos (``aviso`` traz só os do d escolhido)
 
 
 def _tentar(dados: pd.DataFrame, y: np.ndarray, d: int, scale=None):
@@ -126,11 +127,13 @@ def ajustar(dados: pd.DataFrame, teste: str, n1: int, n2: int, alfa: float) -> A
     agregada = float(n_rej.sum() / n_rep.sum()) if n_rep.sum() > 0 else float("nan")
 
     avisos: list[str] = []
+    por_d: dict[int, list[str]] = {}
     boas: list[tuple[int, object]] = []
     ruins: list[tuple[int, object]] = []
     for d in GRAUS:
         res, ok, av, info = _tentar(dados, y, d)
         avisos += av
+        por_d[d] = av
         if res is None:
             continue
         (boas if ok else ruins).append((d, res, info))
@@ -148,6 +151,8 @@ def ajustar(dados: pd.DataFrame, teste: str, n1: int, n2: int, alfa: float) -> A
         return Ajuste(teste, n1, n2, alfa, None, float("nan"), float("nan"), False,
                       "; ".join(avisos) or "sem ajuste", None, agregada)
 
+    escolhidos = list(por_d.get(d, []))
+    descartados = [m for dd, av in por_d.items() if dd != d for m in av]
     disp = _dispersao(res)
     if np.isfinite(disp) and disp > LIMITE_DISPERSAO:
         # Escala numérica = Pearson chi2 / gl. Não se usa scale="X2": com resposta
@@ -157,9 +162,10 @@ def ajustar(dados: pd.DataFrame, teste: str, n1: int, n2: int, alfa: float) -> A
         if res2 is not None:
             res = res2
         else:
-            avisos += av
+            escolhidos += av
     return Ajuste(teste, n1, n2, alfa, d, float(res.aic), disp, convergiu,
-                  "; ".join(avisos), res, agregada, info)
+                  "; ".join(escolhidos), res, agregada, info,
+                  "; ".join(descartados))
 
 
 def prever(ajuste: Ajuste, g1: np.ndarray, g2: np.ndarray) -> np.ndarray:
@@ -546,7 +552,8 @@ def regra(ajustes: list[Ajuste], g1: float, g2: float, n1: int, n2: int, alfa: f
     linhas = []
     for a in _do_combo(ajustes, n1, n2, alfa):
         taxa = float(prever(a, ponto["g1"].to_numpy(), ponto["g2"].to_numpy())[0])
-        p = float(banda_bootstrap(a, ponto, alfa, n_boot=n_boot)["p_robusto"].iloc[0])
+        p = (float(banda_bootstrap(a, ponto, alfa, n_boot=n_boot)["p_robusto"].iloc[0])
+             if n_boot > 0 else float("nan"))
         linhas.append({
             "teste": a.teste, "rotulo": TESTES_ROTULOS.get(a.teste, a.teste), "taxa_prev": taxa,
             "p_robusto": p, "classe": str(classificar(np.array([taxa]), alfa)[0]),
@@ -582,7 +589,7 @@ def tabela_leitura(ajustes: list[Ajuste], resumo: pd.DataFrame, n1: int, n2: int
                 cr.append("—")
                 cp.append("—")
                 continue
-            r = regra(aj, g1, g2, n1, n2, alfa, n_boot=50)
+            r = regra(aj, g1, g2, n1, n2, alfa, n_boot=0)
             ok = r[r["classe"] == "robusto"]["teste"].tolist()
             cr.append(", ".join(ok) if ok else "nenhum")
             partes = []
@@ -731,7 +738,7 @@ def _leiame(acc_ret: pd.DataFrame, acc_ext: pd.DataFrame, n_aj: int, n_avisos: i
         "Gerado por código (`robustez2m fronteira`); não editar à mão.\n\n"
         "## Arquivos\n\n"
         "- `ajustes.csv`: um ajuste do metamodelo (probit com splines em produto tensorial) por "
-        "teste, n₁, n₂ e α: graus d, AIC, dispersão de Pearson, convergência, avisos e frações de "
+        "teste, n₁, n₂ e α: graus d, AIC, dispersão de Pearson, convergência, avisos do d escolhido (`aviso`) e dos descartados (`aviso_descartados`), sorteios do bootstrap das figuras (`n_boot`, semente `semente_boot`) e frações de "
         "classe de Bradley na malha das figuras.\n"
         "- `validacao_retidos.csv`: previsão contra observado nos pontos retidos (nunca usados nos ajustes).\n"
         "- `validacao_externa.csv`: o mesmo nas populações externas, com a marca de domínio "
@@ -766,7 +773,7 @@ def executar(resumo_path: Path, validacao_path: Path, regiao_path: Path, saida: 
     val = pd.read_parquet(validacao_path)
     regiao = pd.read_csv(regiao_path)
     k0 = resumo[resumo["k"] == 0]
-    pontos = k0[["g1", "g2"]].drop_duplicates().reset_index(drop=True)
+    pontos = k0[["g1", "g2"]].round(6).drop_duplicates().reset_index(drop=True)
     retido = mascara_retidos(k0, pontos, dividir_pontos(pontos))
     ajustes = ajustar_paralelo(k0, retido, processos)
 
@@ -797,7 +804,8 @@ def executar(resumo_path: Path, validacao_path: Path, regiao_path: Path, saida: 
     fr = pd.DataFrame(fracoes).set_index(_CHAVE)
     linhas = [{
         "teste": a.teste, "n1": a.n1, "n2": a.n2, "alfa": a.alfa, "df": a.df, "aic": a.aic,
-        "dispersao": a.pearson_dispersao, "convergiu": a.convergiu, "aviso": a.aviso,
+        "dispersao": a.pearson_dispersao, "convergiu": a.convergiu, "aviso": a.aviso, "aviso_descartados": a.aviso_descartados,
+        "n_boot": n_boot, "semente_boot": 2002,
         **{c: fr.loc[(a.teste, a.n1, a.n2, a.alfa), c] for c in ("liberal", "robusto", "conservador", "borda_robusta")},
     } for a in ajustes]
     pd.DataFrame(linhas).to_csv(saida / "ajustes.csv", index=False)
