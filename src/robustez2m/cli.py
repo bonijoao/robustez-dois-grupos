@@ -38,7 +38,31 @@ def main(argv=None) -> None:
     a3.add_argument("--B", type=int, default=2000)
     rv = sub.add_parser("regiao-viavel", help="região viável do sistema de Fleishman (CSV e figura)")
     rv.add_argument("--saida", type=Path, default=Path("saidas/grade"))
+    for nome, ajuda in (("grade", "grade de Fleishman"), ("validacao", "validação externa")):
+        sp = sub.add_parser(nome, help=ajuda)
+        sp.add_argument("--processos", type=int, default=2)
+        sp.add_argument("--pasta", type=Path, default=Path(f"resultados/{nome}"))
+        sp.add_argument("--n-rep", type=int, default=10_000)
+        sp.add_argument("--B", type=int, default=2_000)
+        sp.add_argument("--limite", type=int, default=None,
+                        help="roda só os M primeiros blocos, ordenados pelo id (fumaça)")
+    rs = sub.add_parser("resumo", help="resume uma pasta de blocos em parquet")
+    rs.add_argument("--pasta", type=Path, required=True)
+    rs.add_argument("--saida", type=Path, required=True)
     a = ap.parse_args(argv)
+    if a.comando in ("grade", "validacao"):
+        cat = cenarios.grade_fleishman if a.comando == "grade" else cenarios.validacao_externa
+        blocos = sorted(cat(a.n_rep, a.B), key=lambda b: b.id)
+        if a.limite is not None:
+            blocos = blocos[: a.limite]
+        execucao.executar(blocos, a.pasta, a.processos)
+        return
+    if a.comando == "resumo":
+        from . import analise
+
+        a.saida.parent.mkdir(parents=True, exist_ok=True)
+        analise.resumir_pasta(a.pasta).to_parquet(a.saida)
+        return
     if a.comando == "regiao-viavel":
         from . import fleishman
 

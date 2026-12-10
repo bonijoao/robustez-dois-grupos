@@ -10,7 +10,7 @@ from math import exp, gamma, sqrt
 from typing import Protocol
 
 import numpy as np
-from scipy.special import ndtri
+from scipy.special import betaincinv, gammaincinv, ndtri, stdtrit
 
 MEDIA = 100.0
 DESVIO = 10.0
@@ -184,3 +184,100 @@ class Fleishman(_Base):
         b, c, d = self._coef
         z = ndtri(_uniformes(rng, n_rep, n))
         return _padronizar(-c + b * z + c * z**2 + d * z**3, 0.0, 1.0)
+
+
+@dataclass(frozen=True)
+class Gama(_Base):
+    forma: float
+    nome = "gama"
+
+    def __post_init__(self):
+        object.__setattr__(self, "forma", float(self.forma))
+
+    @property
+    def parametros(self) -> dict[str, float]:
+        return {"forma": self.forma}
+
+    @property
+    def id(self) -> str:
+        return f"gama(forma={self.forma!r})"
+
+    @property
+    def assimetria(self) -> float:
+        return 2.0 / sqrt(self.forma)
+
+    @property
+    def curtose(self) -> float:
+        return 6.0 / self.forma
+
+    def amostrar(self, rng, n_rep, n):
+        eps = gammaincinv(self.forma, _uniformes(rng, n_rep, n))
+        return _padronizar(eps, self.forma, sqrt(self.forma))
+
+
+@dataclass(frozen=True)
+class Beta(_Base):
+    a: float
+    b: float
+    nome = "beta"
+
+    def __post_init__(self):
+        object.__setattr__(self, "a", float(self.a))
+        object.__setattr__(self, "b", float(self.b))
+
+    @property
+    def parametros(self) -> dict[str, float]:
+        return {"a": self.a, "b": self.b}
+
+    @property
+    def id(self) -> str:
+        return f"beta(a={self.a!r},b={self.b!r})"
+
+    @property
+    def _mu_sigma(self) -> tuple[float, float]:
+        a, b = self.a, self.b
+        return a / (a + b), sqrt(a * b / ((a + b) ** 2 * (a + b + 1.0)))
+
+    @property
+    def assimetria(self) -> float:
+        a, b = self.a, self.b
+        return 2.0 * (b - a) * sqrt(a + b + 1.0) / ((a + b + 2.0) * sqrt(a * b))
+
+    @property
+    def curtose(self) -> float:
+        a, b = self.a, self.b
+        return 6.0 * ((a - b) ** 2 * (a + b + 1.0) - a * b * (a + b + 2.0)) / (
+            a * b * (a + b + 2.0) * (a + b + 3.0)
+        )
+
+    def amostrar(self, rng, n_rep, n):
+        eps = betaincinv(self.a, self.b, _uniformes(rng, n_rep, n))
+        return _padronizar(eps, *self._mu_sigma)
+
+
+@dataclass(frozen=True)
+class TStudent(_Base):
+    gl: float
+    nome = "t"
+    assimetria = 0.0
+
+    def __post_init__(self):
+        object.__setattr__(self, "gl", float(self.gl))
+        if self.gl <= 4.0:
+            raise ValueError("t de Student exige gl > 4 (curtose finita)")
+
+    @property
+    def parametros(self) -> dict[str, float]:
+        return {"gl": self.gl}
+
+    @property
+    def id(self) -> str:
+        return f"t(gl={self.gl!r})"
+
+    @property
+    def curtose(self) -> float:
+        return 6.0 / (self.gl - 4.0)
+
+    def amostrar(self, rng, n_rep, n):
+        eps = stdtrit(self.gl, _uniformes(rng, n_rep, n))
+        return _padronizar(eps, 0.0, sqrt(self.gl / (self.gl - 2.0)))

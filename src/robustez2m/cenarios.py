@@ -5,7 +5,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .geradores import Exponencial, LogNormal, Normal, Populacao, Weibull
+from .geradores import (
+    Beta, Exponencial, Fleishman, Gama, LogNormal, Normal, Populacao, TStudent, Weibull,
+)
+from .fleishman import pontos_grade
 
 SEMENTE_RAIZ = 17711776
 TESTES_FASE1 = ("t_clas", "t_satt", "t_min", "manly")
@@ -64,3 +67,25 @@ def varredura_lognormal(betas, combinacoes, n_rep: int = 2000, B: int = 2000,
         for b in betas
         for n1, n2 in combinacoes
     ]
+
+
+def bloco_grade(pop: Populacao, n1: int, n2: int, n_rep: int = 10_000, B: int = 2_000) -> Bloco:
+    """Bloco da fase 2 (nove testes, k = 0..4); usado pela grade e pela calibração."""
+    return Bloco(pop, n1, n2, n_rep, B, testes=TESTES_TODOS)
+
+
+def grade_fleishman(n_rep: int = 10_000, B: int = 2_000, combinacoes=COMBINACOES) -> list[Bloco]:
+    return [
+        bloco_grade(Fleishman(g1, g2), n1, n2, n_rep, B)
+        for g1, g2 in pontos_grade()
+        for n1, n2 in combinacoes
+    ]
+
+
+def validacao_externa(n_rep: int = 10_000, B: int = 2_000) -> list[Bloco]:
+    pops = [
+        TStudent(5), TStudent(10), Gama(2), Gama(4), Gama(9),
+        Beta(2, 5), Beta(2, 2), Beta(0.5, 0.5),
+        Normal(), Exponencial(), LogNormal(1.56), Weibull(2.0),
+    ]
+    return [bloco_grade(p, n1, n2, n_rep, B) for p in pops for n1, n2 in COMBINACOES]
