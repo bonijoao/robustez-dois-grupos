@@ -1,4 +1,4 @@
-| Distribuição | Tabela 1: dentro do IC | Tabela 2: dentro do IC | Tabela 1: REQM (p.p.) | Tabela 2: REQM (p.p.) |
+| Distribuição | T1: dentro do IC | T2: dentro do IC | T1: REQM (p.p.) | T2: REQM (p.p.) |
 |:---|---:|---:|---:|---:|
 | normal | 23/30 | 22/36 | 0,92 | 16,11 |
 | exponencial | 22/30 | 16/36 | 0,76 | 7,09 |

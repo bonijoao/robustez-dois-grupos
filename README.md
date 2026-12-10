@@ -30,3 +30,7 @@ rodam com `uv run pytest`.
 Cada bloco tem semente derivada do seu identificador e consome o gerador na ordem x1, x2 e
 distribuição nula do Manly (ver `src/robustez2m/motor.py`). Testes novos com reamostragem
 devem usar fluxos filhos próprios (`SeedSequence.spawn`), sem tocar nesse consumo.
+
+## Artigo
+
+O artigo está em `artigo/` (Quarto, PDF versionado). Para regenerar: `uv run python -m robustez2m.cli artigo-dados --saida artigo` e `quarto render artigo/artigo.qmd --to pdf`. Dentro de uma worktree em `.worktrees/` o Quarto não reconhece o projeto por causa do diretório oculto no caminho; o contorno, com os comandos exatos, está em `artigo/LEIAME.md`.

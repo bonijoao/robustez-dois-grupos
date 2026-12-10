@@ -532,8 +532,8 @@ def sensibilidade_nao_monotonas(
 # Regra de decisão, tabelas de leitura, figuras e execução completa
 # ---------------------------------------------------------------------------
 
-PASSO_FIG = (0.02, 0.1)
-NIVEIS_BANDA = (0.025, 0.975)  # contornos de P(robusto) que delimitam a banda nas figuras  # malha mais grossa (g1, g2) usada nas figuras e nas frações de classe
+PASSO_FIG = (0.02, 0.1)  # malha mais grossa (g1, g2) usada nas figuras e nas frações de classe
+NIVEIS_BANDA = (0.025, 0.975)  # contornos de P(robusto) que delimitam a banda nas figuras
 COR_CLASSES = {"conservador": "#6baed6", "robusto": "#a1d99b", "liberal": "#fd8d3c"}
 GAMA1_TAB = (0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0)
 GAMA2_TAB = (0.0, 2.0, 5.0, 10.0, 20.0)

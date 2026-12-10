@@ -27,6 +27,12 @@ def test_variables_sem_buracos(gerado):
     assert usadas, "o artigo não usa nenhuma variável?"
     faltando = usadas - _chaves(gerado / "_variables.yml")
     assert not faltando, f"variáveis sem chave em _variables.yml: {sorted(faltando)}"
+    # o _variables.yml versionado também precisa cobrir o texto (o render usa ele)
+    faltando = usadas - _chaves(RAIZ / "artigo" / "_variables.yml")
+    assert not faltando, f"artigo/_variables.yml desatualizado: {sorted(faltando)}"
+    nao_versionados = [i for i in re.findall(r"\{\{<\s*include\s+([^\s>]+)\s*>\}\}", texto)
+                       if not (RAIZ / "artigo" / i).exists()]
+    assert not nao_versionados, f"includes ausentes em artigo/: {nao_versionados}"
     incluidos = re.findall(r"\{\{<\s*include\s+([^\s>]+)\s*>\}\}", texto)
     ausentes = [i for i in incluidos if not (gerado / i).exists()]
     assert not ausentes, f"includes sem arquivo: {ausentes}"

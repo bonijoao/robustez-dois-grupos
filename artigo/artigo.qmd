@@ -66,10 +66,12 @@ erros-padrão do contraste, $k\sqrt{\sigma^2/n_1 + \sigma^2/n_2}$. Em cada situa
 sorteadas {{< var n_rep_reproducao >}} amostras, e as taxas de rejeição foram computadas a
 5% e a 1% para três testes bilaterais, rotulados nas tabelas do artigo como t(Satt),
 t(Glmin) e t(Boot). O primeiro usa os graus de liberdade de @satterthwaite1946; o segundo,
-$\nu = \min(n_1 - 1, n_2 - 1)$; o terceiro é o bootstrap de @manly2007, que reamostra os
+$\nu = \min(n_1 - 1, n_2 - 1)$; o terceiro é o bootstrap de Manly, que o artigo cita pela segunda edição
+[@manly1998] e que descrevemos pela terceira [@manly2007]: ele reamostra os
 resíduos agrupados dos dois grupos e compara a estatística *t* observada com a sua
-distribuição bootstrap. A Tabela 1 do artigo traz as taxas de erro tipo I ($k = 0$), a
-Tabela 2 o poder em $k = 1$ e $k = 4$, e as Figuras 1 e 2 as curvas de poder para
+distribuição bootstrap. A Tabela 1 do artigo original, que chamaremos de T1, traz as taxas
+de erro tipo I ($k = 0$); a Tabela 2 do artigo original, T2, traz o poder em $k = 1$ e
+$k = 4$; e as Figuras 1 e 2 do artigo original, as curvas de poder para
 $n_1 = 5$ e $n_2 = 60$.
 
 Na reprodução seguimos o mesmo desenho: as quatro populações padronizadas para média
@@ -100,13 +102,20 @@ contra ele, e não contra 100%, que as contagens abaixo devem ser lidas.
 
 Na reprodução, {{< var n_concorda_total >}} das {{< var n_celulas_total >}} células
 ({{< var pct_concorda_total >}}%) caíram dentro do intervalo: {{< var pct_concorda_t1 >}}%
-na Tabela 1 e {{< var pct_concorda_t2 >}}% na Tabela 2 (@tbl-concordancia). A distância até o
-teto não é ruído: ela se concentra em células específicas, e cada concentração tem uma
-explicação, que são os achados a seguir.
+na T1 e {{< var pct_concorda_t2 >}}% na T2 (@tbl-concordancia). A distância até o teto não
+é só ruído: ela se concentra em células específicas. Parte dela é explicada pelos achados a
+seguir (a coluna t(Glmin), o $\beta$ da lognormal, a linha incoerente da T2), mas não toda.
+Na exponencial, {{< var exp_t2_fora >}} das {{< var exp_t2_n >}} células da T2 caem fora
+do intervalo, {{< var exp_t2_fora_manly >}} delas na coluna t(Boot), em que o nosso bootstrap
+de Manly diverge do publicado sem explicação que tenhamos encontrado; em $(5, 20)$ a 1% com
+$k = 1$, por exemplo, simulamos {{< var exp_manly_ex_sim >}}% contra
+{{< var exp_manly_ex_pub >}}% publicados. Na Weibull, a coluna t(Satt) em $(5, 20)$ com
+$k = 4$ também fica fora nos dois níveis. Essas divergências ficam registradas como não
+resolvidas, assim como a identificação da coluna t(Glmin) (Achado 4).
 
 {{< include tabelas/concordancia.md >}}
 
-: Concordância da reprodução com as tabelas publicadas: células com a taxa simulada dentro do IC de 99% do valor publicado e raiz do erro quadrático médio (REQM) da diferença simulado menos publicado, em pontos percentuais. A lognormal usa o $\beta$ estimado no Achado 3. {#tbl-concordancia}
+: Concordância da reprodução com as Tabelas 1 (T1) e 2 (T2) do artigo original: células com a taxa simulada dentro do IC de 99% do valor publicado e raiz do erro quadrático médio (REQM) da diferença simulado menos publicado, em pontos percentuais. A lognormal usa o $\beta$ estimado no Achado 3. {#tbl-concordancia}
 
 As curvas de poder para $n_1 = 5$ e $n_2 = 60$, nas condições das Figuras 1 e 2 do artigo,
 estão na @fig-reproducao-1 e na @fig-reproducao-2. Como o par $(5, 60)$ não consta das
@@ -119,7 +128,7 @@ tabelas publicadas, essas figuras mostram só os valores simulados.
 ## Achado 1: as combinações amostrais não fecham
 
 O texto do artigo lista {{< var n_comb_texto_artigo >}} combinações,
-{{< var comb_texto_artigo >}}, e conclui que foram simuladas {{< var n_comb_declarado_artigo >}}. A Tabela 1
+{{< var comb_texto_artigo >}}, e conclui que foram simuladas {{< var n_comb_declarado_artigo >}}. A T1
 publicada traz {{< var n_comb_tabela_artigo >}} combinações, mas um conjunto diferente:
 {{< var comb_tabela_artigo >}}. Entra {{< var comb_so_tabela >}}, que o texto não menciona,
 e sai {{< var comb_so_texto >}}, que só aparece nas figuras. A união dos dois conjuntos tem
@@ -161,9 +170,9 @@ $(5, 20)$, ambas a 5%, que pedem uma população fortemente assimétrica.
 Estimamos $\beta$ por varredura: {{< var n_betas_varridos >}} valores entre
 {{< var beta_varredura_min >}} e {{< var beta_varredura_max >}}, com refinamento perto do
 mínimo, minimizando a soma dos quadrados das discrepâncias (SSE) contra as
-{{< var n_celulas_lognormal >}} células lognormais das Tabelas 1 e 2 simultaneamente
+{{< var n_celulas_lognormal >}} células lognormais da T1 e da T2 simultaneamente
 (@fig-beta). O poder em $k = 1$ é muito mais sensível a $\beta$ do que o erro tipo I, e por
-isso a Tabela 2 domina o ajuste: só pela Tabela 1 a curva de SSE é quase plana. O mínimo
+isso a T2 domina o ajuste: só pela T1 a curva de SSE é quase plana. O mínimo
 conjunto está em $\beta^* =$ {{< var beta_lognormal >}} (faixa
 {{< var beta_faixa_lo >}} a {{< var beta_faixa_hi >}}), com assimetria
 {{< var lognormal_g1 >}} e curtose em excesso {{< var lognormal_g2 >}}: praticamente o
@@ -172,11 +181,11 @@ extremo oposto do que o coeficiente de variação literal daria.
 O ajuste, contudo, não é bom no nível do ruído. O SSE mínimo, {{< var sse_conjunto >}},
 é {{< var razao_sse_piso >}} vezes o valor esperado se as taxas verdadeiras fossem iguais
 ({{< var piso_ruido_conjunto >}}), ou {{< var dp_acima_piso >}} desvios-padrão acima dele.
-A família lognormal($\beta$) não reproduz a Tabela 2 no nível do erro Monte Carlo, e a faixa
+A família lognormal($\beta$) não reproduz a T2 no nível do erro Monte Carlo, e a faixa
 de $\beta$ acima mede só esse erro, condicionada ao modelo: ela subestima a incerteza sobre
 $\beta$ e não deve ser lida como intervalo de confiança. Usamos $\beta^*$ na reprodução
 final, onde a lognormal tem {{< var lognormal_concorda_t1 >}} células dentro do intervalo na
-Tabela 1 e {{< var lognormal_concorda_t2 >}} na Tabela 2.
+T1 e {{< var lognormal_concorda_t2 >}} na T2.
 
 ![Soma dos quadrados das discrepâncias (escala log) entre as células lognormais simuladas e publicadas em função de $\beta$, por tabela e conjunta. O painel da esquerda usa o mapeamento nominal das colunas; o da direita, a hipótese alternativa do Achado 4. As linhas tracejadas marcam o piso de ruído e as estrelas, os mínimos.](figuras/achado3.png){#fig-beta width=100%}
 
@@ -185,12 +194,14 @@ Tabela 1 e {{< var lognormal_concorda_t2 >}} na Tabela 2.
 Com $n_1 = n_2 = 5$, o *t* com graus de liberdade mínimos usa
 $\nu =$ {{< var gl_glmin_5x5 >}} e valor crítico {{< var t_crit_glmin_5x5 >}}, contra
 {{< var t_crit_agrupado_5x5 >}} para $\nu =$ {{< var gl_agrupado_5x5 >}}; sob normalidade,
-a sua taxa de erro tipo I deveria ficar bem abaixo do nominal. É o que a simulação mostra: a
-5%, entre {{< var glmin_normal5_sim_min >}}% e {{< var glmin_normal5_sim_max >}}% sob a
-normal. O artigo, porém, publica entre {{< var glmin_normal5_pub_min >}}% e
-{{< var glmin_normal5_pub_max >}}%, e {{< var normal_t1_fora_glmin >}} das
-{{< var normal_t1_fora >}} células normais da Tabela 1 que caem fora do intervalo são dessa
-coluna. Mais revelador: sob a normal a 5%, t(Satt) e t(Glmin) publicados coincidem
+a sua taxa de erro tipo I deveria ficar bem abaixo do nominal em amostras pequenas e se
+aproximar dele à medida que $n$ cresce. É o que a simulação mostra sob a normal a 5%:
+{{< var glmin_normal5_sim_5x5 >}}% em $(5, 5)$, subindo até
+{{< var glmin_normal5_sim_max >}}% em {{< var glmin_normal5_sim_max_comb >}}. O artigo,
+porém, publica {{< var pub_glmin_5x5 >}}% em $(5, 5)$ e, nas
+{{< var n_comb_tabela_artigo >}} combinações da T1, valores entre
+{{< var glmin_normal5_pub_min >}}% e {{< var glmin_normal5_pub_max >}}%, e {{< var normal_t1_fora_glmin >}} das {{< var normal_t1_fora >}} células
+normais da T1 que caem fora do intervalo são dessa coluna. Mais revelador: sob a normal a 5%, t(Satt) e t(Glmin) publicados coincidem
 exatamente em {{< var comb_empate_satt_glmin >}}
 ({{< var pub_satt_5x5 >}}% e {{< var pub_glmin_5x5 >}}% em $(5, 5)$) e se separam só em
 $(5, 20)$ ({{< var pub_satt_5x20 >}}% e {{< var pub_glmin_5x20 >}}%).
@@ -213,31 +224,37 @@ Com $n_1 \neq n_2$, o *t* agrupado é de longe o melhor candidato para t(Glmin)
 Welch). Os níveis, portanto, não distinguem as duas colunas publicadas entre si. Há ainda um
 argumento contra: com $n_1 = n_2$, nas mesmas amostras, o *t* agrupado rejeita sempre pelo
 menos tanto quanto Welch, porque as estatísticas coincidem e os graus de liberdade do
-agrupado são maiores. Se t(Satt) fosse Welch e t(Glmin) fosse o agrupado, t(Glmin) nunca
-deveria ficar abaixo de t(Satt) nessas células. No artigo, das {{< var sinal_n >}} células
+agrupado são maiores. Se o artigo calculou as duas colunas nas mesmas amostras, e se
+t(Satt) fosse Welch e t(Glmin) fosse o agrupado, t(Glmin) nunca deveria ficar abaixo de
+t(Satt) nessas células. No artigo, das {{< var sinal_n >}} células
 com $n_1 = n_2$ (sem a lognormal), t(Glmin) fica abaixo em {{< var sinal_menor >}}, acima em
 {{< var sinal_maior >}} e empata em {{< var sinal_igual >}} (teste do sinal,
 $p =$ {{< var sinal_p >}}). Nenhum pareamento de candidatos explica ao mesmo tempo os níveis
 e o padrão de sinais; a identificação da coluna t(Glmin) fica em aberto.
 
-## Achado 5: uma linha da Tabela 2 incompatível com a teoria
+## Achado 5: uma linha da T2 incompatível com a teoria
 
 Para a normal, o poder do *t* agrupado tem expressão exata pela distribuição *t* não central
-com {{< var a5_gl >}} graus de liberdade e parâmetro de não centralidade $k$. Na Tabela 2,
-em $(5, 5)$ com $k = 4$, o artigo publica a 5% valores próximos do teórico
+com {{< var a5_gl >}} graus de liberdade e parâmetro de não centralidade $k$. Na T2, em
+$(5, 5)$ com $k = 4$, o artigo publica a 5% valores próximos do teórico
 ({{< var a5_teorico_5 >}}%), mas a 1% publica {{< var a5_t_satt_pub_1 >}}%,
 {{< var a5_t_glmin_pub_1 >}}% e {{< var a5_t_boot_pub_1 >}}% para os três testes, contra
 {{< var a5_teorico_1 >}}% teóricos e {{< var a5_t_satt_sim_1 >}}%,
 {{< var a5_t_glmin_sim_1 >}}% e {{< var a5_t_boot_sim_1 >}}% simulados (@tbl-achado5).
-Valores tão abaixo do poder em $k = 1$ da mesma tabela não são plausíveis; o mais provável é
-um erro tipográfico. Essa linha responde por boa parte do REQM da normal na Tabela 2
+Dois fatos tornam esses valores implausíveis. Primeiro, ficam muito abaixo do poder teórico
+a 1%. Segundo, na mesma célula o poder publicado cai de {{< var a5_t_satt_pub_5 >}}% a 5%
+para {{< var a5_t_satt_pub_1 >}}% a 1%, enquanto a teoria prevê uma queda só de
+{{< var a5_teorico_5 >}}% para {{< var a5_teorico_1 >}}%; nas demais distribuições da T2,
+na mesma combinação e com $k = 4$, os valores publicados a 1% ficam entre
+{{< var a5_outras_pub_1_min >}}% e {{< var a5_outras_pub_1_max >}}%. O mais provável é um
+erro tipográfico. Essa linha responde por boa parte do REQM da normal na T2
 (@tbl-concordancia) e, no Achado 4, retirá-la reduz o REQM do melhor candidato de
 {{< var a4_rmse_com_incoerente >}} para {{< var a4_rmse_sem_incoerente >}} pontos
 percentuais.
 
 {{< include tabelas/achado5.md >}}
 
-: Tabela 2 de Silva e Ferreira (2002), normal, $n_1 = n_2 = 5$, $k = 4$: valores publicados, simulados e poder teórico do *t* agrupado (%). {#tbl-achado5}
+: Tabela 2 do artigo original (T2) de Silva e Ferreira (2002), normal, $n_1 = n_2 = 5$, $k = 4$: valores publicados, simulados e poder teórico do *t* agrupado (%). {#tbl-achado5}
 
 # Por que a forma basta {#sec-forma}
 
@@ -246,7 +263,7 @@ reprodução à contribuição deste trabalho. Se a taxa de rejeição depende d
 pela forma, então as quatro distribuições de @silva2002robustez são quatro pontos
 arbitrários de um espaço de formas, e a pergunta certa não é "o teste é robusto para a
 exponencial?", mas "em que região do espaço de formas o teste é robusto?". As
-distribuições nomeadas não sequer amostram bem esse espaço: a lognormal estimada no Achado 3
+distribuições nomeadas nem sequer amostram bem esse espaço: a lognormal estimada no Achado 3
 tem assimetria {{< var lognormal_g1 >}}, muito além da assimetria de {{< var g1_max >}} em que a
 grade termina, enquanto a Weibull usada fica perto da normal (assimetria
 {{< var weibull_g1 >}}, curtose em excesso {{< var weibull_g2 >}}).

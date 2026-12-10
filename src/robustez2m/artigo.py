@@ -117,8 +117,9 @@ def variaveis_desenho() -> dict[str, str]:
     v["cv_pop"] = num(100 * geradores.DESVIO / geradores.MEDIA, 0)
     v["yuen_corte"] = num(100 * _padroes(testes.p_yuen)["corte"], 0)
 
-    v["passo_g1"] = num(0.25, 2)
-    v["passo_g2"] = num(0.5, 1)
+    rv = _padroes(fleishman.regiao_viavel)
+    v["passo_g1"] = num(rv["passo_g1"], 2)
+    v["passo_g2"] = num(rv["passo_g2"], 1)
     v["g1_max"] = num(float(reg.g1.max()), 0)
     v["g2_max"] = num(float(reg.g2.max()), 0)
     v["n_valores_g1"] = inteiro(reg.g1.nunique())
@@ -268,8 +269,8 @@ def variaveis_reproducao(pasta: Path) -> tuple[dict[str, str], dict[str, str]]:
                    num(float(np.sqrt((t1.discrepancia ** 2).mean())), 2),
                    num(float(np.sqrt((t2.discrepancia ** 2).mean())), 2)])
     tab["concordancia"] = _md(
-        ["Distribuição", "Tabela 1: dentro do IC", "Tabela 2: dentro do IC",
-         "Tabela 1: REQM (p.p.)", "Tabela 2: REQM (p.p.)"], linhas)
+        ["Distribuição", "T1: dentro do IC", "T2: dentro do IC",
+         "T1: REQM (p.p.)", "T2: REQM (p.p.)"], linhas)
     v["pct_concorda_t1"] = pct(t1.concorda.mean())
     v["pct_concorda_t2"] = pct(t2.concorda.mean())
 
@@ -285,6 +286,19 @@ def variaveis_reproducao(pasta: Path) -> tuple[dict[str, str], dict[str, str]]:
     v["glmin_normal5_sim_max"] = num(float(g.simulado.max()), 2)
     v["glmin_normal5_pub_min"] = num(float(g.publicado.min()), 2)
     v["glmin_normal5_pub_max"] = num(float(g.publicado.max()), 2)
+    v["glmin_normal5_sim_5x5"] = num(float(g[(g.n1 == 5) & (g.n2 == 5)].simulado.iloc[0]), 2)
+    gmax = g.loc[g.simulado.idxmax()]
+    v["glmin_normal5_sim_max_comb"] = par(int(gmax.n1), int(gmax.n2))
+
+    # divergências não explicadas: exponencial na T2, sobretudo t(Boot)
+    ex2 = t2[t2.dist == "exponencial"]
+    v["exp_t2_n"] = inteiro(len(ex2))
+    v["exp_t2_fora"] = inteiro(int((~ex2.concorda).sum()))
+    v["exp_t2_fora_manly"] = inteiro(int((~ex2.concorda & (ex2.coluna == "t_boot")).sum()))
+    ce = ex2[(ex2.n1 == 5) & (ex2.n2 == 20) & (ex2.k == 1) & np.isclose(ex2.alfa, 0.01)
+             & (ex2.coluna == "t_boot")].iloc[0]
+    v["exp_manly_ex_sim"] = num(float(ce.simulado), 2)
+    v["exp_manly_ex_pub"] = num(float(ce.publicado), 2)
 
     # achado 4: empates publicados t(Satt) = t(Glmin) na normal a 5%
     w = pub1[(pub1.dist == "normal") & np.isclose(pub1.alfa, 0.05)].pivot_table(
@@ -348,6 +362,10 @@ def variaveis_reproducao(pasta: Path) -> tuple[dict[str, str], dict[str, str]]:
     v["a5_teorico_1"] = num(poder_teorico_t_agrupado(5, 5, 4, 0.01) * 100, 2)
     v["a5_teorico_5"] = num(poder_teorico_t_agrupado(5, 5, 4, 0.05) * 100, 2)
     v["a5_gl"] = inteiro(5 + 5 - 2)
+    out = t2[(t2.dist != "normal") & (t2.n1 == 5) & (t2.n2 == 5) & (t2.k == 4)
+             & np.isclose(t2.alfa, 0.01)]
+    v["a5_outras_pub_1_min"] = num(float(out.publicado.min()), 2)
+    v["a5_outras_pub_1_max"] = num(float(out.publicado.max()), 2)
     a5_1 = c5[np.isclose(c5.alfa, 0.01)]
     v["a5_concorda_1"] = f"{int(a5_1.concorda.sum())}/{len(a5_1)}"
 
