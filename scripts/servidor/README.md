@@ -18,14 +18,16 @@ PATH: `C:\Users\User\AppData\Roaming\Python\Python312\Scripts\uv.exe`.
 4. Lançar a execução, destacada da sessão (sobrevive à desconexão), com prioridade BelowNormal:
    ```
    scp scripts/servidor/lancar.ps1 user@pc-novo-lad:lancar.ps1
-   ssh user@pc-novo-lad "powershell -NoProfile -ExecutionPolicy Bypass -File lancar.ps1 -Comando ""grade --processos 16 --pasta resultados/grade"" -Log logs\grade.log"
+   ssh user@pc-novo-lad 'powershell -NoProfile -ExecutionPolicy Bypass -File lancar.ps1 -Comando "grade --processos 16 --pasta resultados/grade" -Log logs\grade.log'
    ```
+   (Aspas simples por fora, no bash local; o `cmd` remoto repassa as duplas ao PowerShell.
+   O `ssh` volta na hora; a execução continua no servidor.)
    O script imprime o PID e o grava em `<log>.pid`. Os processos filhos do `multiprocessing`
    herdam a prioridade. Em máquina compartilhada, use no máximo 16 processos.
 5. Acompanhar (pode ser noutra sessão):
    ```
    scp scripts/servidor/estado.ps1 user@pc-novo-lad:estado.ps1
-   ssh user@pc-novo-lad "powershell -NoProfile -ExecutionPolicy Bypass -File estado.ps1 -Pasta resultados\grade -Log logs\grade.log"
+   ssh user@pc-novo-lad 'powershell -NoProfile -ExecutionPolicy Bypass -File estado.ps1 -Pasta resultados\grade -Log logs\grade.log'
    ```
    Mostra Parquets prontos, `.tmp` presentes, as últimas 5 linhas do log e se o PID está vivo.
 6. Retomar: basta relançar o mesmo comando. Blocos prontos e válidos são pulados; os `.tmp`
