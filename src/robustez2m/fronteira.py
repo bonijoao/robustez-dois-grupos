@@ -228,8 +228,11 @@ def classificar(taxa, alfa: float) -> np.ndarray:
     return np.where(taxa > 1.5 * alfa, "liberal", np.where(taxa < 0.5 * alfa, "conservador", "robusto"))
 
 
+SEMENTE_BOOT = 2002  # semente da banda bootstrap (registrada em ajustes.csv)
+
+
 def banda_bootstrap(
-    ajuste, malha: pd.DataFrame, alfa: float, n_boot: int = 500, semente: int = 2002
+    ajuste, malha: pd.DataFrame, alfa: float, n_boot: int = 500, semente: int = SEMENTE_BOOT
 ) -> pd.DataFrame:
     """Bootstrap paramétrico dos coeficientes: beta* ~ N(beta, Cov(beta)).
 
@@ -645,7 +648,8 @@ def ajustar_paralelo(resumo_k0: pd.DataFrame, retido: pd.Series, processos: int 
 
 
 def _painel(ax, aj: Ajuste, malha, banda, curv, ext: pd.DataFrame, alfa: float, titulo: str):
-    cls = classificar(banda["taxa_mediana"].to_numpy(), alfa)
+    # cores pela taxa prevista (a mesma das curvas e das tabelas); a banda entra só como contorno
+    cls = classificar(prever(aj, malha["g1"].to_numpy(), malha["g2"].to_numpy()), alfa)
     cod = pd.Series(cls).map({"conservador": 0, "robusto": 1, "liberal": 2}).to_numpy(float)
     xs, ys, z, _, _ = _grade_regular(malha, cod)
     from matplotlib.colors import ListedColormap
@@ -806,11 +810,27 @@ def executar(resumo_path: Path, validacao_path: Path, regiao_path: Path, saida: 
     linhas = [{
         "teste": a.teste, "n1": a.n1, "n2": a.n2, "alfa": a.alfa, "df": a.df, "aic": a.aic,
         "dispersao": a.pearson_dispersao, "convergiu": a.convergiu, "aviso": a.aviso, "aviso_descartados": a.aviso_descartados,
-        "n_boot": n_boot, "semente_boot": 2002,
+        "n_boot": n_boot, "semente_boot": SEMENTE_BOOT,
         **{c: fr.loc[(a.teste, a.n1, a.n2, a.alfa), c] for c in ("liberal", "robusto", "conservador", "borda_robusta")},
     } for a in ajustes]
     pd.DataFrame(linhas).to_csv(saida / "ajustes.csv", index=False)
-    cmd = (f"uv run python -m robustez2m.cli fronteira --resumo {resumo_path} --validacao {validacao_path} "
-           f"--regiao {regiao_path} --saida {saida} --processos {processos}")
+    cmd = (f"uv run python -m robustez2m.cli fronteira --resumo {Path(resumo_path).as_posix()} "
+           f"--validacao {Path(validacao_path).as_posix()} --regiao {Path(regiao_path).as_posix()} "
+           f"--saida {Path(saida).as_posix()} --processos {processos}")
     n_av = sum(1 for a in ajustes if a.aviso or not a.convergiu)
     (saida / "LEIAME.md").write_text(_leiame(acc_ret, acc_ext, len(ajustes), n_av, cmd), encoding="utf-8")
+
+
+def regra_ponto(resumo_path: Path, g1: float, g2: float, n1: int, n2: int, alfa: float,
+                n_boot: int = 200) -> pd.DataFrame:
+    """Regra de decisão num ponto: ajusta os testes da combinação (n1, n2, alfa) nos pontos
+    de treino (a mesma divisão de ``executar``) e devolve a tabela de ``regra``."""
+    resumo = pd.read_parquet(resumo_path)
+    k0 = resumo[resumo["k"] == 0]
+    pontos = k0[["g1", "g2"]].round(6).drop_duplicates().reset_index(drop=True)
+    retido = mascara_retidos(k0, pontos, dividir_pontos(pontos))
+    sel = (k0["n1"] == n1) & (k0["n2"] == n2) & np.isclose(k0["alfa"].astype(float), alfa)
+    if not sel.any():
+        raise ValueError(f"combinação ({n1}, {n2}) com alfa = {alfa} ausente do resumo")
+    ajustes = ajustar_todos(k0[sel], retido[sel])
+    return regra(ajustes, g1, g2, n1, n2, alfa, n_boot=n_boot)

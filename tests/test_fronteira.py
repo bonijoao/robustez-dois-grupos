@@ -403,3 +403,15 @@ def test_ajustar_paralelo_igual_ao_serial():
         np.testing.assert_allclose(prever(s, g1, g2), prever(p, g1, g2), rtol=1e-9, atol=1e-12)
     bm = [a for a in par if a.teste == "bm"][0]
     assert bm.resultado is None or not bm.convergiu
+
+
+def test_cli_regra(tmp_path, capsys):
+    from robustez2m import cli
+
+    pg, _ = _sinteticos(tmp_path)
+    cli.main(["regra", "--g1", "0.5", "--g2", "1", "--n1", "5", "--n2", "5", "--alfa", "0.05",
+              "--resumo", str(pg), "--n-boot", "20"])
+    out = capsys.readouterr().out
+    for rot in (TESTES_ROTULOS["t_clas"], TESTES_ROTULOS["wmw"]):
+        assert rot in out
+    assert "robusto" in out or "liberal" in out or "conservador" in out

@@ -26,5 +26,5 @@ Gerado por código (`robustez2m fronteira`); não editar à mão.
 ## Como regenerar
 
 ```
-uv run python -m robustez2m.cli fronteira --resumo saidas\grade\resumo_grade.parquet --validacao saidas\grade\resumo_validacao.parquet --regiao saidas\grade\regiao_viavel.csv --saida saidas\fronteira --processos 2
+uv run python -m robustez2m.cli fronteira --resumo saidas/grade/resumo_grade.parquet --validacao saidas/grade/resumo_validacao.parquet --regiao saidas/grade/regiao_viavel.csv --saida saidas/fronteira --processos 2
 ```

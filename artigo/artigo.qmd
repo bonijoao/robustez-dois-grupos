@@ -25,8 +25,8 @@ abstract: |
   classes em pontos retidos e {{< var acuracia_externa_estrita >}}% em populações de fora da
   família de Fleishman dentro do domínio da grade, com um único erro tolerante, junto a uma
   fronteira; longe da grade ele falha (acurácia estrita de
-  {{< var extrap_lognormal_estrita >}}% na lognormal). A 5%, o *t* clássico, o bootstrap de
-  Manly, a permutação e o Wilcoxon–Mann–Whitney foram robustos em toda a região em todas as
+  {{< var extrap_lognormal_estrita >}}% na lognormal). A 5%, os testes
+  {{< var testes_sempre_robustos_a5 >}} foram robustos em toda a região em todas as
   combinações; as correções de graus de liberdade, os testes de Yuen e o Brunner–Munzel
   falharam em amostras pequenas, de modos que as fronteiras localizam. Os resultados valem
   para dois grupos com a mesma forma e a mesma variância, e nada dizem sobre
@@ -600,9 +600,14 @@ Nos {{< var n_retidos >}} pontos retidos, somando testes, combinações e nívei
 {{< var acuracia_retidos_estrita >}}% e a tolerante de {{< var acuracia_retidos_tolerante >}}%
 (@tbl-acuracia). Nas {{< var n_externas_dominio >}} populações externas dentro do domínio
 ({{< var acuracia_externa_n >}} previsões), foram {{< var acuracia_externa_estrita >}}% e
-{{< var acuracia_externa_tolerante >}}%. A acurácia estrita mais baixa é a do Brunner–Munzel
-({{< var acc_ret_bm_estrita >}}% nos retidos), cujas taxas em várias combinações ficam
-coladas a um limite de Bradley; a mais alta é a da permutação, que nunca sai da faixa. Os
+{{< var acuracia_externa_tolerante >}}%. Os {{< var n_erros_tol_retidos >}} erros tolerantes
+nos retidos foram: {{< var erros_tol_retidos >}}. A acurácia estrita mais baixa é a do
+Brunner–Munzel ({{< var acc_ret_bm_estrita >}}% nos retidos), cujas taxas em várias
+combinações ficam coladas a um limite de Bradley; a mais alta é a da permutação, cuja classe
+prevista é robusta em toda a região. Isso não quer dizer que a sua taxa observada nunca saia
+da faixa: em $(5, 5)$ a 1%, {{< var n_obs_abaixo_perm_5x5_a1 >}} pontos da grade têm taxa
+observada entre {{< var taxa_min_perm_5x5_a1 >}}% e {{< var taxa_max_abaixo_perm_5x5_a1 >}}%,
+pouco abaixo de $0{,}5\alpha$. Os
 erros estritos se concentram nas combinações com amostras pequenas, onde as fronteiras
 existem; em $(60, 60)$, sem fronteira alguma, a acurácia estrita nos retidos é de
 {{< var acc_ret_60x60_estrita >}}%.
@@ -630,7 +635,8 @@ $(\gamma_1, \gamma_2)$.
 As duas populações fora do domínio, {{< var extrap_populacoes >}}, mostram o que acontece
 quando se extrapola. A beta, logo abaixo da borda inferior da grade, teve acurácia estrita de
 {{< var extrap_beta_estrita >}}% e tolerante de {{< var extrap_beta_tolerante >}}%: a
-extrapolação curta das *splines* é benigna. A lognormal, muito além da grade, teve
+extrapolação curta das *splines* é benigna. Os {{< var extrap_beta_n_erros_tol >}} erros
+tolerantes da beta foram: {{< var extrap_beta_erros_tol >}}. A lognormal, muito além da grade, teve
 {{< var extrap_lognormal_estrita >}}% e {{< var extrap_lognormal_tolerante >}}%, e em todas as
 {{< var extrap_lognormal_n >}} previsões o metamodelo deu taxa de 0 ou de 100%. Ali ele não
 deve ser usado.
@@ -654,7 +660,11 @@ A maior queda é a do {{< var sens_min_acc_teste >}} em {{< var sens_min_acc_com
 {{< var sens_min_acc_alfa >}}%, um ajuste em que a taxa prevista mudou só
 {{< var sens_min_acc_delta_taxa >}} ponto percentual: como as taxas desse teste ficam coladas
 ao limite liberal, um deslocamento mínimo da fronteira basta para trocar a classe de vários
-pontos retidos. Fora desses casos, incluir ou não os pontos não monótonos é indiferente.
+pontos retidos. A exclusão, portanto, não é indiferente em toda parte:
+{{< var sens_n_ajustes_delta_1pp_ou_mais >}} ajustes mudaram a taxa prevista em um ponto
+percentual ou mais, e a acurácia estrita caiu três pontos ou mais em
+{{< var sens_n_quedas_3pp >}}: {{< var sens_quedas_3pp >}}. Nos demais ajustes, o efeito é
+pequeno.
 
 # Discussão e limitações {#sec-discussao}
 
@@ -715,10 +725,10 @@ erro tipo I e uma regra de decisão.
 A regra acerta {{< var acuracia_retidos_estrita >}}% das classes em pontos da grade nunca
 usados no ajuste e {{< var acuracia_externa_estrita >}}% em populações de fora da família de
 Fleishman dentro do domínio da grade, com um único erro tolerante, junto a uma fronteira.
-Dentro do domínio, a assimetria e a curtose bastam para prever a robustez; fora dele, não:
-na lognormal, muito além da grade, a acurácia estrita foi de
-{{< var extrap_lognormal_estrita >}}%, e mesmo na beta, logo abaixo da borda, de
-{{< var extrap_beta_estrita >}}%.
+Nas populações testadas dentro do domínio, a assimetria e a curtose bastaram para prever a
+robustez, e a extrapolação curta, como a da beta logo abaixo da borda (acurácia estrita de
+{{< var extrap_beta_estrita >}}%), também se saiu bem. Longe da grade, não: na lognormal, a
+acurácia estrita foi de {{< var extrap_lognormal_estrita >}}%.
 
 Na prática, para dois grupos com a mesma forma e a mesma variância, a 5% foram robustos em
 toda a região, em todas as combinações, os testes {{< var testes_sempre_robustos_a5 >}}; a 1%, só a
@@ -762,6 +772,15 @@ quarto render artigo/artigo.qmd --to pdf
 
 O penúltimo comando recalcula todas as variáveis, tabelas e figuras citadas no texto a
 partir das saídas; nenhum número deste artigo foi digitado à mão.
+
+A regra de decisão para uma população qualquer dentro do domínio é consultada por um comando
+que ajusta os testes da combinação pedida nos pontos de treino e imprime, do teste mais
+próximo de $\alpha$ ao mais distante, a taxa prevista, a probabilidade bootstrap de robustez
+e a classe de Bradley; por exemplo, para uma população com $\gamma_1 = 1$ e $\gamma_2 = 5$:
+
+```
+uv run python -m robustez2m.cli regra --g1 1 --g2 5 --n1 5 --n2 60 --alfa 0.05
+```
 
 # Referências {.unnumbered}
 
