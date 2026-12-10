@@ -47,3 +47,48 @@ def test_ler_pasta_vazia_ou_sem_parquets_erra_com_mensagem(tmp_path):
     (tmp_path / "outro.txt").write_text("x")
     with pytest.raises(FileNotFoundError, match="nenhum bloco em"):
         execucao.ler(tmp_path)
+
+
+def test_retomada_recusa_arquivo_com_colunas_diferentes(tmp_path):
+    import pytest
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    b = BL[0]
+    pq.write_table(pa.table({"rep": [0], "k": [0], "t_clas": [0.5]}), tmp_path / b.arquivo)
+    with pytest.raises(RuntimeError, match=b.arquivo):
+        execucao.executar(BL, tmp_path, processos=1)
+
+
+def test_retomada_recusa_bloco_id_diferente(tmp_path):
+    import pytest
+    execucao.executar(BL[:1], tmp_path, processos=1)
+    outro = Bloco(Normal(), 5, 5, n_rep=40, B=50)
+    (tmp_path / BL[0].arquivo).replace(tmp_path / outro.arquivo)
+    with pytest.raises(RuntimeError):
+        execucao.executar([outro], tmp_path, processos=1)
+
+
+def test_metadados_aceitam_escalares_numpy(tmp_path):
+    import json
+    import numpy as np
+    import pyarrow.parquet as pq
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class Falsa(Normal.__mro__[1]):
+        nome = "falsa"
+        assimetria = 0.0
+        curtose = 0.0
+        id = "falsa"
+        parametros = {"x": np.float32(0.5), "v": [np.int64(2)]}
+
+        def amostrar(self, rng, n_rep, n):
+            return Normal().amostrar(rng, n_rep, n)
+
+    b = Bloco(Falsa(), 5, 5, n_rep=10, B=9)
+    execucao.executar([b], tmp_path, processos=1)
+    m = pq.read_schema(tmp_path / b.arquivo).metadata
+    assert json.loads(m[b"parametros"]) == {"x": 0.5, "v": [2]}
+    assert json.loads(m[b"versao_esquema"]) == 2
+    assert json.loads(m[b"testes"]) == ["t_clas", "t_satt", "t_min", "manly"]
+    assert json.loads(m[b"versao"]) == "0.2.0"

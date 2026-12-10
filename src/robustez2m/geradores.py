@@ -24,6 +24,9 @@ class Populacao(Protocol):
     assimetria: float
     curtose: float
 
+    @property
+    def parametros(self) -> dict[str, float]: ...
+
     def amostrar(self, rng: np.random.Generator, n_rep: int, n: int) -> np.ndarray: ...
 
 
@@ -40,6 +43,10 @@ def _padronizar(eps: np.ndarray, mu: float, sigma: float) -> np.ndarray:
 class _Base:
     media = MEDIA
     desvio = DESVIO
+
+    @property
+    def parametros(self) -> dict[str, float]:
+        return {}
 
 
 @dataclass(frozen=True)
@@ -77,6 +84,10 @@ class LogNormal(_Base):
     nome = "lognormal"
 
     @property
+    def parametros(self) -> dict[str, float]:
+        return {"beta": float(self.beta)}
+
+    @property
     def id(self) -> str:
         return f"lognormal(beta={self.beta:g})"
 
@@ -101,6 +112,10 @@ class LogNormal(_Base):
 class Weibull(_Base):
     forma: float = 2.0
     nome = "weibull"
+
+    @property
+    def parametros(self) -> dict[str, float]:
+        return {"forma": float(self.forma)}
 
     @property
     def id(self) -> str:
