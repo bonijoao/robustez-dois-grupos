@@ -44,7 +44,7 @@ def test_bloco_sem_manly_nao_tem_coluna_e_testes_novos_nao_implementados():
     df = executar_bloco(Bloco(Normal(), 5, 5, 10, 9, testes=("t_clas", "t_min")))
     assert list(df.columns) == ["rep", "k", "t_clas", "t_min"]
     with pytest.raises(NotImplementedError):
-        executar_bloco(Bloco(Normal(), 5, 5, 10, 9, testes=("t_clas", "perm")))
+        executar_bloco(Bloco(Normal(), 5, 5, 10, 9, testes=("t_clas", "inexistente")))
 
 
 def test_parametros_das_populacoes():
