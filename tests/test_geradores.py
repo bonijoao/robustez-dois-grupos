@@ -51,3 +51,16 @@ def test_u_zero_nao_gera_infinito():
 
     for pop in (Normal(), LogNormal(1.0), Weibull(2.0)):
         assert np.isfinite(pop.amostrar(RngZero(), 2, 3)).all()
+
+
+def test_tstudent_nao_gera_infinito_em_uniforme_extremo():
+    from robustez2m.geradores import TStudent
+
+    class RngExtremo:
+        def random(self, shape):
+            u = np.zeros(shape)
+            u[..., ::2] = np.nextafter(1.0, 0.0)  # maior uniforme possível
+            return u  # o resto fica em 0
+
+    x = TStudent(5).amostrar(RngExtremo(), 3, 4)
+    assert np.isfinite(x).all()

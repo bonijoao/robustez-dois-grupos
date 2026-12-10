@@ -77,7 +77,10 @@ def resumir_pasta(pasta: Path, alfas=(0.05, 0.01)) -> pd.DataFrame:
         raise FileNotFoundError(f"nenhum bloco em {pasta}")
     linhas = []
     for arq in arquivos:
-        meta = {k.decode(): json.loads(v) for k, v in pq.read_schema(arq).metadata.items()}
+        metadados = pq.read_schema(arq).metadata
+        if metadados is None or b"bloco_id" not in metadados:
+            raise ValueError(f"{arq.name}: Parquet sem metadados do bloco (bloco_id, populacao, ...)")
+        meta = {k.decode(): json.loads(v) for k, v in metadados.items()}
         df = pd.read_parquet(arq)
         testes = [c for c in df.columns if c not in _IDS_NUMERICOS]
         nans = {t: int(df[t].isna().sum()) for t in testes if df[t].isna().any()}
