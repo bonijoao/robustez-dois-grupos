@@ -55,7 +55,14 @@ def main(argv=None) -> None:
     cal.add_argument("--saida", type=Path, default=Path("saidas/grade/calibracao.md"))
     cal.add_argument("--n-rep", type=int, default=10_000)
     cal.add_argument("--B", type=int, default=2_000)
+    lg = sub.add_parser("leiame-grade", help="regenera saidas/grade/LEIAME.md a partir dos resumos")
+    lg.add_argument("--saida", type=Path, default=Path("saidas/grade"))
     a = ap.parse_args(argv)
+    if a.comando == "leiame-grade":
+        from . import leiame
+
+        print(leiame.escrever(a.saida))
+        return
     if a.comando == "calibrar":
         from . import calibracao
 

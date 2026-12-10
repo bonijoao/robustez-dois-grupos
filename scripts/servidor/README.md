@@ -29,9 +29,14 @@ PATH: `C:\Users\User\AppData\Roaming\Python\Python312\Scripts\uv.exe`.
    scp scripts/servidor/estado.ps1 user@pc-novo-lad:estado.ps1
    ssh user@pc-novo-lad 'powershell -NoProfile -ExecutionPolicy Bypass -File estado.ps1 -Pasta resultados\grade -Log logs\grade.log'
    ```
-   Mostra Parquets prontos, `.tmp` presentes, as últimas 5 linhas do log e se o PID está vivo.
-6. Retomar: basta relançar o mesmo comando. Blocos prontos e válidos são pulados; os `.tmp`
-   de uma execução interrompida são ignorados e refeitos.
+   Mostra Parquets prontos, `.tmp` presentes, as últimas 5 linhas do log e se o PID está vivo,
+   contando só os `python.exe` cuja linha de comando contém `robustez2m`. Com `-Esperado 2562`
+   (grade) ou `-Esperado 72` (validação) mostra também o total esperado e o percentual.
+6. Retomar: primeiro confirme com `estado.ps1` que o PID está encerrado (nunca lance duas
+   execuções sobre a mesma pasta). Então basta relançar o mesmo comando. Blocos prontos e
+   válidos são pulados; os `.tmp` de uma execução interrompida são ignorados e refeitos.
+   Para parar uma execução: `taskkill /PID <pid> /T /F` (o PID está em `<log>.pid`; `/T` derruba
+   os processos filhos do `multiprocessing`).
 7. Gerar o resumo no servidor (comando do CLI via `lancar.ps1`):
    `-Comando "resumo --pasta resultados/grade --saida saidas/grade/resumo_grade.parquet" -Log logs\resumo.log`
 8. Trazer os resumos:
@@ -45,3 +50,22 @@ PATH: `C:\Users\User\AppData\Roaming\Python\Python312\Scripts\uv.exe`.
 mede 3 blocos reais da grade (um processo) e grava os Parquets em `resultados/grade`, que a
 execução completa reaproveita. Se o custo for recusado, a ordem de corte é fixa: B = 999,
 depois só as combinações (5,5), (5,60), (60,60); isso muda os ids e exige nova calibração.
+
+## Tempos reais (execução de dezembro de 2026)
+
+16 processos, prioridade BelowNormal, Ryzen 9 9900X, código no commit `42700c1`:
+
+- Calibração (3 blocos, um processo): cerca de 1 min 40 s; os Parquets foram reaproveitados.
+- Grade (2562 blocos): 1 h 44 min (23:27 a 01:11), contra 1,1 h previstas pela calibração.
+- Validação externa (72 blocos): 3 min 36 s.
+
+Os fatos completos (commit, versões, horários) estão em `saidas/grade/proveniencia.json`; o
+`LEIAME.md` de `saidas/grade` é regenerado por `leiame-grade --saida saidas/grade`.
+
+## `git pull` no servidor
+
+O servidor tem, sem rastreamento, `saidas/grade/{calibracao.md,resumo_grade.parquet,resumo_validacao.parquet}`
+(cópias idênticas às versionadas, byte a byte). Enquanto existirem, `git pull` recusa a
+atualização ("untracked working tree files would be overwritten"). Correção: conferir o hash
+(`Get-FileHash`) contra o arquivo do repositório, apagar os três arquivos e só então
+`git pull`. Nunca apague nada em `resultados/`.
