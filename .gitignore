@@ -4,3 +4,8 @@ logs/
 __pycache__/
 .superpowers/
 .worktrees/
+artigo/*_files/
+artigo/.quarto/
+*.tex
+*.log
+*.aux

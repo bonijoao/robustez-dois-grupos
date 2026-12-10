@@ -1,0 +1,35 @@
+project:
+  type: default
+
+lang: pt-BR
+bibliography: referencias.bib
+csl: ufla-abnt.csl
+link-citations: true
+# chamada narrativa "Autor e Autor (ano)" com o estilo ABNT (roda antes do citeproc)
+filters:
+  - filtros/citacoes.lua
+
+crossref:
+  fig-title: Figura
+  tbl-title: Tabela
+  fig-prefix: Figura
+  tbl-prefix: Tabela
+  sec-prefix: Seção
+
+format:
+  pdf:
+    pdf-engine: xelatex
+    documentclass: article
+    papersize: a4
+    fontsize: 11pt
+    geometry:
+      - margin=2.5cm
+    mainfont: "Cambria"
+    mathfont: "Cambria Math"
+    number-sections: true
+    colorlinks: true
+    linkcolor: "blue"
+    citecolor: "blue"
+    urlcolor: "blue"
+    fig-pos: "htbp"
+    keep-tex: false

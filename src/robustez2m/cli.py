@@ -57,11 +57,55 @@ def main(argv=None) -> None:
     cal.add_argument("--B", type=int, default=2_000)
     lg = sub.add_parser("leiame-grade", help="regenera saidas/grade/LEIAME.md a partir dos resumos")
     lg.add_argument("--saida", type=Path, default=Path("saidas/grade"))
+    fr = sub.add_parser("fronteira", help="metamodelo, validação, tabelas e figuras das fronteiras")
+    fr.add_argument("--resumo", type=Path, default=Path("saidas/grade/resumo_grade.parquet"))
+    fr.add_argument("--validacao", type=Path, default=Path("saidas/grade/resumo_validacao.parquet"))
+    fr.add_argument("--regiao", type=Path, default=Path("saidas/grade/regiao_viavel.csv"))
+    fr.add_argument("--saida", type=Path, default=Path("saidas/fronteira"))
+    fr.add_argument("--processos", type=int, default=2)
+    fr.add_argument("--n-boot", type=int, default=500, help="sorteios da banda bootstrap")
+    rg = sub.add_parser("regra", help="classe de Bradley prevista de cada teste num ponto (γ₁, γ₂)")
+    rg.add_argument("--g1", type=float, required=True)
+    rg.add_argument("--g2", type=float, required=True)
+    rg.add_argument("--n1", type=int, required=True)
+    rg.add_argument("--n2", type=int, required=True)
+    rg.add_argument("--alfa", type=float, default=0.05)
+    rg.add_argument("--resumo", type=Path, default=Path("saidas/grade/resumo_grade.parquet"))
+    rg.add_argument("--n-boot", type=int, default=200, help="sorteios para P(robusto)")
+    ad = sub.add_parser("artigo-dados", help="variáveis, tabelas e figuras do artigo")
+    ad.add_argument("--saida", type=Path, default=Path("artigo"))
+    ad.add_argument("--raiz", type=Path, default=Path("."),
+                    help="raiz do repositório (onde está saidas/)")
     a = ap.parse_args(argv)
     if a.comando == "leiame-grade":
         from . import leiame
 
         print(leiame.escrever(a.saida))
+        return
+    if a.comando == "artigo-dados":
+        from . import artigo
+
+        v = artigo.gerar(a.saida, a.raiz)
+        print(f"{len(v)} variáveis em {a.saida / '_variables.yml'}", flush=True)
+        return
+    if a.comando == "regra":
+        from . import fronteira
+
+        import sys
+
+        if hasattr(sys.stdout, "reconfigure"):  # console do Windows em cp1252
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        df = fronteira.regra_ponto(a.resumo, a.g1, a.g2, a.n1, a.n2, a.alfa, a.n_boot)
+        df["taxa_prev"] = (100 * df["taxa_prev"]).round(2)
+        df["p_robusto"] = df["p_robusto"].round(3)
+        print(f"γ₁ = {a.g1}, γ₂ = {a.g2}, (n₁, n₂) = ({a.n1}, {a.n2}), α = {a.alfa}; "
+              "taxa_prev em %, do teste mais próximo de α ao mais distante")
+        print(df[["rotulo", "taxa_prev", "p_robusto", "classe"]].to_string(index=False), flush=True)
+        return
+    if a.comando == "fronteira":
+        from . import fronteira
+
+        fronteira.executar(a.resumo, a.validacao, a.regiao, a.saida, a.processos, a.n_boot)
         return
     if a.comando == "calibrar":
         from . import calibracao
