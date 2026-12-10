@@ -273,3 +273,82 @@ def test_sensibilidade_detecta_vazamento():
     d = _resumo_sintetico()
     with pytest.raises(ValueError, match="vazamento"):
         sensibilidade_nao_monotonas(d, regiao, resumo_k0_retidos=d.iloc[:3])
+
+
+# ---------------------------------------------------------------------------
+# Regra de decisão, tabelas de leitura e CLI
+# ---------------------------------------------------------------------------
+
+from robustez2m.fronteira import Ajuste, regra  # noqa: E402
+
+
+def _falso(teste, taxa, alfa=0.05):
+    a = Ajuste(teste, 10, 10, alfa, None, float("nan"), float("nan"), True, "", None, taxa)
+    a.prever_fn = lambda g1, g2: np.full(np.shape(g1), taxa)
+    return a
+
+
+def test_regra_ordena_e_classifica():
+    ajustes = [_falso("t_satt", 0.09), _falso("t_clas", 0.05)]
+    r = regra(ajustes, 1.0, 3.0, 10, 10, 0.05)
+    assert list(r.columns) == ["teste", "rotulo", "taxa_prev", "p_robusto", "classe"]
+    assert list(r["teste"]) == ["t_clas", "t_satt"]
+    assert r.loc[0, "classe"] == "robusto" and r.loc[1, "classe"] == "liberal"
+    assert r.loc[0, "rotulo"] == "t clássico"
+
+
+def _sinteticos(tmp_path):
+    reg = pd.read_csv(Path(__file__).resolve().parents[1] / "saidas/grade/regiao_viavel.csv")
+    viav = reg[reg["viavel"]].sort_values(["g1", "g2"]).reset_index(drop=True)
+    pts = viav.iloc[:: max(1, len(viav) // 40)].head(40)
+    rng = np.random.default_rng(1)
+    n_rep = 2000
+    linhas = []
+    for bid, (g1, g2) in enumerate(zip(pts["g1"], pts["g2"])):
+        for teste, viés in (("t_clas", 0.3), ("wmw", 0.0)):
+            for alfa in (0.05, 0.01):
+                for k in (0, 2):
+                    z = norm.ppf(alfa) + (0.0 if k == 0 else 1.5)
+                    z = z + viés * 0.1 * g1 + 0.02 * g2 * (teste == "t_clas")
+                    p = norm.cdf(z)
+                    x = int(rng.binomial(n_rep, p))
+                    linhas.append(dict(bloco_id=bid, populacao="", dist="fleishman", g1=g1, g2=g2,
+                                       n1=5, n2=5, k=k, alfa=alfa, teste=teste,
+                                       n_rej=x, n_rep=n_rep, taxa=100 * x / n_rep))
+    grade = pd.DataFrame(linhas)
+    val = []
+    for pop, (g1, g2) in {"normal": (0.0, 0.0), "exp": (2.0, 6.0)}.items():
+        for teste in ("t_clas", "wmw"):
+            for alfa in (0.05, 0.01):
+                for k in (0, 2):
+                    x = int(rng.binomial(n_rep, norm.cdf(norm.ppf(alfa) + (1.5 if k else 0))))
+                    val.append(dict(bloco_id=0, populacao=pop, dist=pop, g1=g1, g2=g2, n1=5, n2=5,
+                                    k=k, alfa=alfa, teste=teste, n_rej=x, n_rep=n_rep,
+                                    taxa=100 * x / n_rep))
+    pg, pv = tmp_path / "grade.parquet", tmp_path / "val.parquet"
+    grade.to_parquet(pg)
+    pd.DataFrame(val).to_parquet(pv)
+    return pg, pv
+
+
+def test_cli_fronteira_sintetico(tmp_path):
+    from robustez2m import cli
+
+    pg, pv = _sinteticos(tmp_path)
+    reg = Path(__file__).resolve().parents[1] / "saidas/grade/regiao_viavel.csv"
+    saida = tmp_path / "fronteira"
+    cli.main(["fronteira", "--resumo", str(pg), "--validacao", str(pv), "--regiao", str(reg),
+              "--saida", str(saida), "--processos", "1", "--n-boot", "30"])
+    aj = pd.read_csv(saida / "ajustes.csv")
+    assert len(aj) == 4  # 2 testes x 1 combinação x 2 alfa
+    for c in ["teste", "n1", "n2", "alfa", "df", "aic", "dispersao", "convergiu", "aviso",
+              "liberal", "robusto", "conservador"]:
+        assert c in aj.columns
+    for nome in ["validacao_retidos.csv", "validacao_externa.csv", "sensibilidade.csv", "LEIAME.md",
+                 "tabela_leitura_5x5_a0.05.md", "tabela_leitura_5x5_a0.01.md",
+                 "fig_fronteira_5x5_a0.05.png", "fig_fronteira_5x5_a0.01.png"]:
+        assert (saida / nome).exists(), nome
+    ve = pd.read_csv(saida / "validacao_externa.csv")
+    assert {"populacao", "dominio", "taxa_prev"} <= set(ve.columns)
+    assert "—" in (saida / "tabela_leitura_5x5_a0.05.md").read_text(encoding="utf-8")
+    assert "Co-Authored" not in (saida / "LEIAME.md").read_text(encoding="utf-8")

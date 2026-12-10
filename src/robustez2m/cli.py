@@ -55,7 +55,19 @@ def main(argv=None) -> None:
     cal.add_argument("--saida", type=Path, default=Path("saidas/grade/calibracao.md"))
     cal.add_argument("--n-rep", type=int, default=10_000)
     cal.add_argument("--B", type=int, default=2_000)
+    fr = sub.add_parser("fronteira", help="metamodelo, validação, tabelas e figuras das fronteiras")
+    fr.add_argument("--resumo", type=Path, default=Path("saidas/grade/resumo_grade.parquet"))
+    fr.add_argument("--validacao", type=Path, default=Path("saidas/grade/resumo_validacao.parquet"))
+    fr.add_argument("--regiao", type=Path, default=Path("saidas/grade/regiao_viavel.csv"))
+    fr.add_argument("--saida", type=Path, default=Path("saidas/fronteira"))
+    fr.add_argument("--processos", type=int, default=2)
+    fr.add_argument("--n-boot", type=int, default=500, help="sorteios da banda bootstrap")
     a = ap.parse_args(argv)
+    if a.comando == "fronteira":
+        from . import fronteira
+
+        fronteira.executar(a.resumo, a.validacao, a.regiao, a.saida, a.processos, a.n_boot)
+        return
     if a.comando == "calibrar":
         from . import calibracao
 

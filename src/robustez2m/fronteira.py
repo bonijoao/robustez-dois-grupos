@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import warnings
 from dataclasses import dataclass
+from pathlib import Path
 
 import contourpy
 import numpy as np
@@ -519,3 +520,288 @@ def sensibilidade_nao_monotonas(
             "max_abs_delta_taxa": delta, "delta_acuracia_retidos": dacc,
         })
     return pd.DataFrame(linhas)
+
+
+# ---------------------------------------------------------------------------
+# Regra de decisão, tabelas de leitura, figuras e execução completa
+# ---------------------------------------------------------------------------
+
+PASSO_FIG = (0.02, 0.1)  # malha mais grossa (g1, g2) usada nas figuras e nas frações de classe
+COR_CLASSES = {"conservador": "#6baed6", "robusto": "#a1d99b", "liberal": "#fd8d3c"}
+GAMA1_TAB = (0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0)
+GAMA2_TAB = (0.0, 2.0, 5.0, 10.0, 20.0)
+
+
+def _do_combo(ajustes: list[Ajuste], n1: int, n2: int, alfa: float) -> list[Ajuste]:
+    return [a for a in ajustes if a.n1 == n1 and a.n2 == n2 and np.isclose(a.alfa, alfa)]
+
+
+def regra(ajustes: list[Ajuste], g1: float, g2: float, n1: int, n2: int, alfa: float,
+          n_boot: int = 200) -> pd.DataFrame:
+    """Taxa prevista e classe de cada teste num ponto (g1, g2), do mais próximo de alfa ao mais distante.
+
+    Colunas: teste, rotulo, taxa_prev, p_robusto (bootstrap paramétrico), classe.
+    """
+    ponto = pd.DataFrame({"g1": [float(g1)], "g2": [float(g2)]})
+    linhas = []
+    for a in _do_combo(ajustes, n1, n2, alfa):
+        taxa = float(prever(a, ponto["g1"].to_numpy(), ponto["g2"].to_numpy())[0])
+        p = float(banda_bootstrap(a, ponto, alfa, n_boot=n_boot)["p_robusto"].iloc[0])
+        linhas.append({
+            "teste": a.teste, "rotulo": TESTES_ROTULOS.get(a.teste, a.teste), "taxa_prev": taxa,
+            "p_robusto": p, "classe": str(classificar(np.array([taxa]), alfa)[0]),
+        })
+    df = pd.DataFrame(linhas, columns=["teste", "rotulo", "taxa_prev", "p_robusto", "classe"])
+    ordem = np.argsort(np.abs(df["taxa_prev"].to_numpy() - alfa), kind="stable")
+    return df.iloc[ordem].reset_index(drop=True)
+
+
+def _virgula(x: float, casas: int = 1) -> str:
+    return f"{x:.{casas}f}".replace(".", ",")
+
+
+def tabela_leitura(ajustes: list[Ajuste], resumo: pd.DataFrame, n1: int, n2: int, alfa: float,
+                   regiao: pd.DataFrame | None = None) -> str:
+    """Tabelas em markdown: testes robustos por ponto e poder observado em k = 2.
+
+    Linhas g1 em GAMA1_TAB, colunas g2 em GAMA2_TAB; "—" onde o ponto é inviável
+    (exige ``regiao``; sem ela nenhum ponto é tratado como inviável). O poder é a
+    taxa observada n_rej/n_rep em k = 2 no ponto simulado mais próximo (distância
+    euclidiana em (g1, g2)).
+    """
+    aj = _do_combo(ajustes, n1, n2, alfa)
+    k2 = resumo[(resumo["k"] == 2) & (resumo["n1"] == n1) & (resumo["n2"] == n2)
+                & np.isclose(resumo["alfa"].astype(float), alfa)]
+    cab = "| γ₁ \\ γ₂ | " + " | ".join(_virgula(g, 0) for g in GAMA2_TAB) + " |\n"
+    cab += "|---|" + "---|" * len(GAMA2_TAB) + "\n"
+    rob, pod = [], []
+    for g1 in GAMA1_TAB:
+        cr, cp = [], []
+        for g2 in GAMA2_TAB:
+            if regiao is None or not dentro_do_dominio(g1, g2, regiao):
+                cr.append("—")
+                cp.append("—")
+                continue
+            r = regra(aj, g1, g2, n1, n2, alfa, n_boot=50)
+            ok = r[r["classe"] == "robusto"]["teste"].tolist()
+            cr.append(", ".join(ok) if ok else "nenhum")
+            partes = []
+            for t in ok:
+                s = k2[k2["teste"] == t]
+                if len(s):
+                    d = (s["g1"] - g1) ** 2 + (s["g2"] - g2) ** 2
+                    l = s.loc[d.idxmin()]
+                    partes.append(f"{t} {_virgula(100 * l['n_rej'] / l['n_rep'])}%")
+            cp.append("; ".join(partes) if partes else "nenhum")
+        rob.append(f"| {_virgula(g1)} | " + " | ".join(cr) + " |")
+        pod.append(f"| {_virgula(g1)} | " + " | ".join(cp) + " |")
+    tit = f"n₁ = {n1}, n₂ = {n2}, α = {_virgula(100 * alfa)}%"
+    return (
+        f"## Testes robustos ({tit})\n\nCritério de Bradley sobre a taxa prevista; "
+        "\"—\" indica ponto fora da região viável.\n\n" + cab + "\n".join(rob)
+        + f"\n\n## Poder observado em k = 2 ({tit})\n\nTaxa de rejeição observada no ponto "
+        "simulado mais próximo, só dos testes robustos.\n\n" + cab + "\n".join(pod) + "\n"
+    )
+
+
+def _ajustar_grupo(args):
+    dados, teste, n1, n2, alfa = args
+    a = ajustar(dados, teste, n1, n2, alfa)
+    a.design_info = None  # o DesignInfo do patsy não é serializável; o pai o reconstrói
+    return a
+
+
+def _restaurar_design(a: Ajuste, dados: pd.DataFrame) -> Ajuste:
+    """Refaz o DesignInfo (nós das splines) a partir dos mesmos dados de treino."""
+    if a.resultado is not None and a.design_info is None:
+        formula = f"te(cr(g1, df={a.df}), cr(g2, df={a.df})) - 1"
+        a.design_info = dmatrix(formula, dados.reset_index(drop=True)).design_info
+    return a
+
+
+def ajustar_paralelo(resumo_k0: pd.DataFrame, retido: pd.Series, processos: int = 1) -> list[Ajuste]:
+    """Como ``ajustar_todos`` (só treino, ordem de grupos ordenada), com opção de processos."""
+    if processos <= 1:
+        return ajustar_todos(resumo_k0, retido)
+    from concurrent.futures import ProcessPoolExecutor
+
+    r = _mascara_estrita(retido, resumo_k0)
+    treino = _so_k0(resumo_k0[~r])
+    tarefas = [
+        (g[["g1", "g2", "n_rej", "n_rep"]], teste, int(n1), int(n2), float(alfa))
+        for (teste, n1, n2, alfa), g in treino.groupby(_CHAVE, sort=True)
+    ]
+    with ProcessPoolExecutor(max_workers=processos) as ex:
+        feitos = list(ex.map(_ajustar_grupo, tarefas))
+    return [_restaurar_design(a, t[0]) for a, t in zip(feitos, tarefas)]
+
+
+def _painel(ax, aj: Ajuste, malha, banda, curv, ext: pd.DataFrame, alfa: float, titulo: str):
+    cls = classificar(banda["taxa_mediana"].to_numpy(), alfa)
+    cod = pd.Series(cls).map({"conservador": 0, "robusto": 1, "liberal": 2}).to_numpy(float)
+    xs, ys, z, _, _ = _grade_regular(malha, cod)
+    from matplotlib.colors import ListedColormap
+
+    cmap = ListedColormap([COR_CLASSES["conservador"], COR_CLASSES["robusto"], COR_CLASSES["liberal"]])
+    ax.pcolormesh(xs, ys, np.ma.masked_invalid(z).T, cmap=cmap, vmin=0, vmax=2, shading="nearest")
+    for nome, estilo in (("inferior", "--"), ("superior", "-")):
+        for linha in curv[nome]:
+            ax.plot(linha[:, 0], linha[:, 1], estilo, color="k", lw=0.9)
+    _, _, pz, _, _ = _grade_regular(malha, banda["p_robusto"].to_numpy())
+    pz = np.ma.masked_invalid(pz).T
+    for nivel in (0.025, 0.975):
+        if pz.min() < nivel < pz.max():
+            ax.contour(xs, ys, pz, levels=[nivel], colors="0.25", linewidths=0.7, linestyles=":")
+    if len(ext):
+        hit = ext["acerto_tolerante"].to_numpy(bool)
+        ax.scatter(ext["g1"][hit], ext["g2"][hit], marker="o", s=22, facecolors="none",
+                   edgecolors="k", linewidths=1.0, zorder=5)
+        ax.scatter(ext["g1"][~hit], ext["g2"][~hit], marker="x", s=26, c="k", linewidths=1.2, zorder=5)
+    ax.set_title(titulo, fontsize=9)
+    ax.set_xlim(0, G1_MAX)
+    ax.set_ylim(float(malha["g2"].min()), G2_MAX)
+
+
+def figura_fronteira(ajustes: list[Ajuste], malha: pd.DataFrame, externas: pd.DataFrame,
+                     n1: int, n2: int, alfa: float, caminho: Path, n_boot: int = 500) -> list[dict]:
+    """Figura de painéis (um por teste presente, 3 colunas). Devolve as frações de classe por teste."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+
+    aj = _do_combo(ajustes, n1, n2, alfa)
+    ordem = {t: i for i, t in enumerate(TESTES_ROTULOS)}
+    aj = sorted(aj, key=lambda a: ordem.get(a.teste, 99))
+    nc = 3
+    nl = max(1, -(-len(aj) // nc))
+    fig, eixos = plt.subplots(nl, nc, figsize=(4.2 * nc, 3.6 * nl + 0.8), squeeze=False,
+                              sharex=True, sharey=True)
+    fracoes = []
+    for ax, a in zip(eixos.ravel(), aj):
+        banda = banda_bootstrap(a, malha, alfa, n_boot=n_boot)
+        curv = curvas(a, malha, alfa)
+        e = externas[(externas["teste"] == a.teste) & (externas["n1"] == n1) & (externas["n2"] == n2)
+                     & np.isclose(externas["alfa"], alfa) & (externas["dominio"] == "dentro")] \
+            if len(externas) else externas
+        _painel(ax, a, malha, banda, curv, e, alfa, TESTES_ROTULOS.get(a.teste, a.teste))
+        fr = resumo_classes(a, malha, alfa)
+        fr.update(teste=a.teste, n1=n1, n2=n2, alfa=alfa)
+        fracoes.append(fr)
+    for ax in eixos.ravel()[len(aj):]:
+        ax.axis("off")
+    for ax in eixos[-1]:
+        ax.set_xlabel("γ₁ (assimetria)")
+    for ax in eixos[:, 0]:
+        ax.set_ylabel("γ₂ (curtose excessiva)")
+    leg = [Patch(color=COR_CLASSES["conservador"], label="conservador"),
+           Patch(color=COR_CLASSES["robusto"], label="robusto"),
+           Patch(color=COR_CLASSES["liberal"], label="liberal"),
+           Line2D([], [], color="k", ls="--", label="curva 0,5α"),
+           Line2D([], [], color="k", ls="-", label="curva 1,5α"),
+           Line2D([], [], color="0.25", ls=":", label="banda: P(robusto) = 0,025 e 0,975"),
+           Line2D([], [], marker="o", mfc="none", mec="k", ls="", label="externa: acerto"),
+           Line2D([], [], marker="x", color="k", ls="", label="externa: erro")]
+    fig.legend(handles=leg, loc="lower center", ncol=4, fontsize=8, frameon=False)
+    fig.suptitle(f"Fronteiras de robustez: n₁ = {n1}, n₂ = {n2}, α = {_virgula(100 * alfa)}%", fontsize=11)
+    fig.tight_layout(rect=(0, 0.08, 1, 0.97))
+    fig.savefig(caminho, dpi=150)
+    plt.close(fig)
+    return fracoes
+
+
+def _tabela_md(df: pd.DataFrame) -> str:
+    cab = "| " + " | ".join(df.columns) + " |\n|" + "---|" * len(df.columns) + "\n"
+    return cab + "\n".join("| " + " | ".join(
+        f"{v:.3f}" if isinstance(v, float) else str(v) for v in r) + " |" for r in df.itertuples(index=False)) + "\n"
+
+
+def _leiame(acc_ret: pd.DataFrame, acc_ext: pd.DataFrame, n_aj: int, n_avisos: int, comando: str) -> str:
+    def tot(a):
+        t = a[a["nivel"] == "total"]
+        if not len(t):
+            return "sem pontos"
+        r = t.iloc[0]
+        return (f"n = {int(r['n'])}; estrita {_virgula(100 * r['acuracia_estrita'])}%; "
+                f"tolerante {_virgula(100 * r['acuracia_tolerante'])}%")
+    return (
+        "# Fronteiras de robustez (fase 3)\n\n"
+        "Gerado por código (`robustez2m fronteira`); não editar à mão.\n\n"
+        "## Arquivos\n\n"
+        "- `ajustes.csv`: um ajuste do metamodelo (probit com splines em produto tensorial) por "
+        "teste, n₁, n₂ e α: graus d, AIC, dispersão de Pearson, convergência, avisos e frações de "
+        "classe de Bradley na malha das figuras.\n"
+        "- `validacao_retidos.csv`: previsão contra observado nos pontos retidos (nunca usados nos ajustes).\n"
+        "- `validacao_externa.csv`: o mesmo nas populações externas, com a marca de domínio "
+        "(`dentro` ou `extrapolacao`).\n"
+        "- `sensibilidade.csv`: efeito de retirar os pontos não monótonos do ajuste.\n"
+        "- `acuracias_retidos.csv` e `acuracias_externas.csv`: acurácias por teste, combinação, α e total.\n"
+        "- `tabela_leitura_<n1>x<n2>_a<alfa>.md`: testes robustos por (γ₁, γ₂) e poder observado em k = 2.\n"
+        "- `fig_fronteira_<n1>x<n2>_a<alfa>.png`: classes, curvas 0,5α e 1,5α, banda bootstrap e "
+        "pontos externos (○ acerto tolerante, × erro).\n\n"
+        "## Acurácias principais\n\n"
+        f"- Ajustes: {n_aj}, dos quais {n_avisos} com aviso.\n"
+        f"- Pontos retidos: {tot(acc_ret)}.\n"
+        f"- Populações externas dentro do domínio: {tot(acc_ext)}.\n\n"
+        "## Observações\n\n"
+        "- Figuras e frações de classe usam malha de passo (0,02; 0,1) em (γ₁, γ₂), mais grossa que a "
+        "padrão (0,01; 0,05), por custo.\n"
+        "- Acurácia estrita: classe prevista igual à observada; tolerante: só erra se o IC de 99% "
+        "inteiro está noutra classe.\n\n"
+        f"## Como regenerar\n\n```\n{comando}\n```\n"
+    )
+
+
+def executar(resumo_path: Path, validacao_path: Path, regiao_path: Path, saida: Path,
+             processos: int = 2, n_boot: int = 500) -> None:
+    """Roda todo o pipeline sobre os resumos presentes e grava ``saida``.
+
+    Os testes e as combinações (n1, n2) vêm dos dados; nada presume 9 x 6.
+    """
+    saida = Path(saida)
+    saida.mkdir(parents=True, exist_ok=True)
+    resumo = pd.read_parquet(resumo_path)
+    val = pd.read_parquet(validacao_path)
+    regiao = pd.read_csv(regiao_path)
+    k0 = resumo[resumo["k"] == 0]
+    pontos = k0[["g1", "g2"]].drop_duplicates().reset_index(drop=True)
+    retido = mascara_retidos(k0, pontos, dividir_pontos(pontos))
+    ajustes = ajustar_paralelo(k0, retido, processos)
+
+    ret = validar_retidos(ajustes, k0, retido)
+    ext = validar_externas(ajustes, val, regiao)
+    ret.to_csv(saida / "validacao_retidos.csv", index=False)
+    ext.to_csv(saida / "validacao_externa.csv", index=False)
+    acc_ret = acuracias(ret) if len(ret) else pd.DataFrame(
+        columns=["nivel", "chave", "n", "acuracia_estrita", "acuracia_tolerante"])
+    ext_in = ext[ext["dominio"] == "dentro"] if len(ext) else ext
+    acc_ext = acuracias(ext_in) if len(ext_in) else acc_ret.iloc[0:0]
+    acc_ret.to_csv(saida / "acuracias_retidos.csv", index=False)
+    acc_ext.to_csv(saida / "acuracias_externas.csv", index=False)
+
+    sens = sensibilidade_nao_monotonas(k0[~retido], regiao, k0[retido],
+                                       passo_g1=PASSO_FIG[0], passo_g2=PASSO_FIG[1])
+    sens.to_csv(saida / "sensibilidade.csv", index=False)
+
+    malha = malha_viavel(regiao, *PASSO_FIG)
+    fracoes = []
+    for (n1, n2, alfa), _ in k0.groupby(["n1", "n2", "alfa"], sort=True):
+        n1, n2, alfa = int(n1), int(n2), float(alfa)
+        nome = f"{n1}x{n2}_a{alfa:g}"
+        fracoes += figura_fronteira(ajustes, malha, ext, n1, n2, alfa,
+                                    saida / f"fig_fronteira_{nome}.png", n_boot=n_boot)
+        (saida / f"tabela_leitura_{nome}.md").write_text(
+            tabela_leitura(ajustes, resumo, n1, n2, alfa, regiao), encoding="utf-8")
+    fr = pd.DataFrame(fracoes).set_index(_CHAVE)
+    linhas = [{
+        "teste": a.teste, "n1": a.n1, "n2": a.n2, "alfa": a.alfa, "df": a.df, "aic": a.aic,
+        "dispersao": a.pearson_dispersao, "convergiu": a.convergiu, "aviso": a.aviso,
+        **{c: fr.loc[(a.teste, a.n1, a.n2, a.alfa), c] for c in ("liberal", "robusto", "conservador", "borda_robusta")},
+    } for a in ajustes]
+    pd.DataFrame(linhas).to_csv(saida / "ajustes.csv", index=False)
+    cmd = (f"uv run python -m robustez2m.cli fronteira --resumo {resumo_path} --validacao {validacao_path} "
+           f"--regiao {regiao_path} --saida {saida} --processos {processos}")
+    n_av = sum(1 for a in ajustes if a.aviso or not a.convergiu)
+    (saida / "LEIAME.md").write_text(_leiame(acc_ret, acc_ext, len(ajustes), n_av, cmd), encoding="utf-8")
