@@ -1,0 +1,33 @@
+{
+  "servidor": "pc-novo-lad",
+  "commit_codigo": "42700c107aa034cf6837d616d9cd330812e94b28",
+  "commit_descricao": "Calibração de custo da grade, CLI calibrar e scripts de operação no servidor",
+  "maquina": "AMD Ryzen 9 9900X (12 núcleos, 24 threads), 64 GB de RAM",
+  "sistema": "Windows 11 Pro",
+  "processos": 16,
+  "prioridade": "BelowNormal",
+  "python": "3.12.10",
+  "uv": "0.13.13",
+  "calibracao": {
+    "blocos": 3,
+    "inicio": "2026-12-09 23:24:47",
+    "fim": "2026-12-09 23:26 (último registro do log)",
+    "duracao": "cerca de 1 min 40 s em um processo",
+    "observacao": "Calculados antes pela execução de calibração; a grade os reaproveitou."
+  },
+  "grade": {
+    "blocos": 2562,
+    "inicio": "2026-12-09 23:27:37",
+    "fim": "2026-12-10 01:11:42",
+    "duracao": "1 h 44 min",
+    "observacao": "Total de 2562 blocos na pasta, dos quais 3 vieram da calibração."
+  },
+  "validacao": {
+    "blocos": 72,
+    "inicio": "2026-12-10 01:12:22",
+    "fim": "2026-12-10 01:15:58",
+    "duracao": "3 min 36 s",
+    "observacao": ""
+  },
+  "fonte_tempos": "início = hora do arquivo `logs/<etapa>.log.pid` (gravado ao lançar); fim = última modificação do Parquet mais recente de `resultados/<etapa>`; horário de Brasília (UTC-3)."
+}

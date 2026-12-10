@@ -36,7 +36,65 @@ def main(argv=None) -> None:
     a3.add_argument("--saida", type=Path, default=Path("saidas/reproducao"))
     a3.add_argument("--n-rep", type=int, default=2000)
     a3.add_argument("--B", type=int, default=2000)
+    rv = sub.add_parser("regiao-viavel", help="região viável do sistema de Fleishman (CSV e figura)")
+    rv.add_argument("--saida", type=Path, default=Path("saidas/grade"))
+    for nome, ajuda in (("grade", "grade de Fleishman"), ("validacao", "validação externa")):
+        sp = sub.add_parser(nome, help=ajuda)
+        sp.add_argument("--processos", type=int, default=2)
+        sp.add_argument("--pasta", type=Path, default=Path(f"resultados/{nome}"))
+        sp.add_argument("--n-rep", type=int, default=10_000)
+        sp.add_argument("--B", type=int, default=2_000)
+        sp.add_argument("--limite", type=int, default=None,
+                        help="roda só os M primeiros blocos, ordenados pelo id (fumaça)")
+    rs = sub.add_parser("resumo", help="resume uma pasta de blocos em parquet")
+    rs.add_argument("--pasta", type=Path, required=True)
+    rs.add_argument("--saida", type=Path, required=True)
+    cal = sub.add_parser("calibrar", help="mede 3 blocos reais da grade e extrapola o custo")
+    cal.add_argument("--pasta", type=Path, default=Path("resultados/grade"))
+    cal.add_argument("--processos-alvo", type=int, default=16)
+    cal.add_argument("--saida", type=Path, default=Path("saidas/grade/calibracao.md"))
+    cal.add_argument("--n-rep", type=int, default=10_000)
+    cal.add_argument("--B", type=int, default=2_000)
+    lg = sub.add_parser("leiame-grade", help="regenera saidas/grade/LEIAME.md a partir dos resumos")
+    lg.add_argument("--saida", type=Path, default=Path("saidas/grade"))
     a = ap.parse_args(argv)
+    if a.comando == "leiame-grade":
+        from . import leiame
+
+        print(leiame.escrever(a.saida))
+        return
+    if a.comando == "calibrar":
+        from . import calibracao
+
+        med = calibracao.medir(a.pasta, n_rep=a.n_rep, B=a.B)
+        r = calibracao.extrapolar(med, calibracao.n_populacoes_total(), a.processos_alvo)
+        a.saida.parent.mkdir(parents=True, exist_ok=True)
+        a.saida.write_text(calibracao.relatorio_md(med, r), encoding="utf-8")
+        print(f"cpu_horas={r['cpu_horas']:.1f} horas_parede={r['horas_parede']:.1f}", flush=True)
+        return
+    if a.comando in ("grade", "validacao"):
+        cat = cenarios.grade_fleishman if a.comando == "grade" else cenarios.validacao_externa
+        blocos = sorted(cat(a.n_rep, a.B), key=lambda b: b.id)
+        if a.limite is not None:
+            blocos = blocos[: a.limite]
+        execucao.executar(blocos, a.pasta, a.processos)
+        return
+    if a.comando == "resumo":
+        from . import analise
+
+        a.saida.parent.mkdir(parents=True, exist_ok=True)
+        analise.resumir_pasta(a.pasta).to_parquet(a.saida)
+        return
+    if a.comando == "regiao-viavel":
+        from . import fleishman
+
+        a.saida.mkdir(parents=True, exist_ok=True)
+        reg = fleishman.regiao_viavel()
+        reg.to_csv(a.saida / "regiao_viavel.csv", index=False)
+        fleishman.figura(reg, a.saida / "regiao_viavel.png")
+        print(f"viáveis: {int(reg.viavel.sum())}; não monótonas: "
+              f"{int((reg.viavel & ~reg.monotona).sum())}")
+        return
     if a.comando == "achado3":
         ini, fim, passo = (float(x) for x in a.betas.split(":"))
         betas = [round(ini + i * passo, 4) for i in range(int(round((fim - ini) / passo)) + 1)]

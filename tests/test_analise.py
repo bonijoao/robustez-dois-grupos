@@ -79,3 +79,22 @@ def test_fronteira_float32_conta_como_rejeicao():
                        "rep": range(2), "k": 0, "t_clas": np.float32([0.05, 0.9])})
     r = A.resumir(df).set_index(["alfa", "teste"]).taxa
     assert r[(0.05, "t_clas")] == 50.0
+
+
+def test_resumir_pasta_igual_a_resumir(tmp_path):
+    from robustez2m import execucao
+    from robustez2m.cenarios import Bloco
+    from robustez2m.geradores import Normal, Weibull
+    bl = [Bloco(Normal(), 5, 5, n_rep=40, B=49), Bloco(Weibull(2.0), 5, 20, n_rep=40, B=49)]
+    execucao.executar(bl, tmp_path, processos=1)
+    novo = A.resumir_pasta(tmp_path)
+    assert list(novo.columns) == ["bloco_id", "populacao", "dist", "g1", "g2", "n1", "n2", "k",
+                                  "alfa", "teste", "n_rej", "n_rep", "taxa"]
+    velho = A.resumir(execucao.ler(tmp_path))
+    chaves = ["dist", "populacao", "n1", "n2", "k", "alfa", "teste"]
+    m = novo.merge(velho, on=chaves, suffixes=("", "_v"), validate="one_to_one")
+    assert len(m) == len(velho) == len(novo)
+    assert np.allclose(m.taxa, m.taxa_v, atol=1e-12)
+    assert np.allclose(m.n_rej / m.n_rep * 100, m.taxa, atol=1e-12)
+    assert novo.n_rej.dtype.kind == "i" and novo.n_rep.dtype.kind == "i"
+    assert set(novo[novo.dist == "weibull"].g1.round(3)) == {0.631}

@@ -1,6 +1,10 @@
 """Análise: taxas de rejeição, IC de Clopper-Pearson, Bradley e poder teórico."""
 
+import json
+from pathlib import Path
+
 import pandas as pd
+import pyarrow.parquet as pq
 from scipy import stats
 
 _IDS_NUMERICOS = {"rep", "k", "n1", "n2"}
@@ -60,3 +64,39 @@ def resumir(df: pd.DataFrame, alfas=(0.05, 0.01)) -> pd.DataFrame:
         partes.append(longo)
     saida = pd.concat(partes, ignore_index=True)
     return saida[chaves + ["alfa", "teste", "taxa"]]
+
+
+def resumir_pasta(pasta: Path, alfas=(0.05, 0.01)) -> pd.DataFrame:
+    """Como ``resumir(ler(pasta))``, mas lendo um bloco por vez (memória por bloco).
+
+    Colunas: ``bloco_id, populacao, dist, g1, g2, n1, n2, k, alfa, teste, n_rej, n_rep, taxa``
+    (``taxa`` em %). Levanta ``ValueError`` se houver NaN em algum p-valor.
+    """
+    arquivos = sorted(Path(pasta).glob("bloco_*.parquet"))
+    if not arquivos:
+        raise FileNotFoundError(f"nenhum bloco em {pasta}")
+    linhas = []
+    for arq in arquivos:
+        metadados = pq.read_schema(arq).metadata
+        if metadados is None or b"bloco_id" not in metadados:
+            raise ValueError(f"{arq.name}: Parquet sem metadados do bloco (bloco_id, populacao, ...)")
+        meta = {k.decode(): json.loads(v) for k, v in metadados.items()}
+        df = pd.read_parquet(arq)
+        testes = [c for c in df.columns if c not in _IDS_NUMERICOS]
+        nans = {t: int(df[t].isna().sum()) for t in testes if df[t].isna().any()}
+        if nans:
+            raise ValueError(f"p-valores NaN em {arq.name} (contagem): {nans}")
+        for k, g in df.groupby("k", sort=True):
+            for alfa in alfas:
+                for t in testes:
+                    p = g[t].to_numpy()
+                    n_rej = int((p <= p.dtype.type(alfa)).sum())
+                    n_rep = int(len(p))
+                    linhas.append((
+                        meta["bloco_id"], meta["populacao"], meta["nome"],
+                        meta["assimetria"], meta["curtose"], meta["n1"], meta["n2"],
+                        int(k), alfa, t, n_rej, n_rep, n_rej / n_rep * 100.0,
+                    ))
+    cols = ["bloco_id", "populacao", "dist", "g1", "g2", "n1", "n2", "k", "alfa", "teste",
+            "n_rej", "n_rep", "taxa"]
+    return pd.DataFrame(linhas, columns=cols).astype({"n_rej": "int64", "n_rep": "int64"})

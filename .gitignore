@@ -1,4 +1,6 @@
 resultados/
+logs/
 .venv/
 __pycache__/
 .superpowers/
+.worktrees/
