@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 import pandas as pd
 from scipy.stats import norm
 
@@ -203,6 +204,11 @@ def test_dominio():
     assert not dentro_do_dominio(0.0, -1.5, regiao)  # Beta(0,5; 0,5)
     assert dentro_do_dominio(0.0, 6.0, regiao)  # t(5)
     assert dentro_do_dominio(1.414, 3.0, regiao)  # Gama(2)
+    assert dentro_do_dominio(3.0, 20.0, regiao)  # canto superior
+    v = regiao[regiao.viavel].groupby("g1")["g2"].min()
+    g1b = float(v.index[len(v) // 2])
+    assert dentro_do_dominio(g1b, float(v.loc[g1b]), regiao)  # exatamente na borda
+    assert not dentro_do_dominio(g1b, float(v.loc[g1b]) - 0.01, regiao)
 
 
 def test_retidos_nunca_no_ajuste():
@@ -246,6 +252,24 @@ def test_externas_dominio_e_sensibilidade():
     assert list(e.populacao) == ["t5", "lognormal"]
     nm = regiao[regiao.viavel & ~regiao.monotona].iloc[0]
     d2 = pd.concat([d, d.iloc[[0]].assign(g1=nm.g1, g2=nm.g2)], ignore_index=True)
-    s = sensibilidade_nao_monotonas(d2, regiao, resumo_k0_retidos=d.iloc[:5], passo_g1=0.1, passo_g2=1.0)
+    s = sensibilidade_nao_monotonas(d2, regiao, resumo_k0_retidos=d.iloc[:5].assign(g1=9.0), passo_g1=0.1, passo_g2=1.0)
     assert len(s) == 1 and s.n_nao_monotonos.iloc[0] >= 1
     assert s.max_abs_delta_taxa.iloc[0] >= 0
+
+
+def test_mascara_invalida_levanta():
+    d = _resumo_sintetico()
+    ruim = pd.Series(False, index=d.index + 1000)
+    with pytest.raises(ValueError, match="mascara_retidos"):
+        ajustar_todos(d, ruim)
+    with pytest.raises(ValueError, match="mascara_retidos"):
+        validar_retidos([], d, ruim)
+    with pytest.raises(ValueError):
+        ajustar_todos(d, pd.Series(0, index=d.index))
+
+
+def test_sensibilidade_detecta_vazamento():
+    regiao = pd.read_csv(REGIAO)
+    d = _resumo_sintetico()
+    with pytest.raises(ValueError, match="vazamento"):
+        sensibilidade_nao_monotonas(d, regiao, resumo_k0_retidos=d.iloc[:3])

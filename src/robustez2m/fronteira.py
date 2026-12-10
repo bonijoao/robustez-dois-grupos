@@ -29,14 +29,14 @@ import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 from scipy.stats import norm
-
-from robustez2m.analise import ic_clopper_pearson
 from patsy import build_design_matrices, dmatrix
 from statsmodels.tools.sm_exceptions import (
     ConvergenceWarning,
     PerfectSeparationError,
     PerfectSeparationWarning,
 )
+
+from robustez2m.analise import ic_clopper_pearson
 
 TESTES_ROTULOS: dict[str, str] = {
     "t_clas": "t clássico",
@@ -341,7 +341,7 @@ _CHAVE = ["teste", "n1", "n2", "alfa"]
 def mascara_retidos(resumo_k0: pd.DataFrame, pontos: pd.DataFrame, retido: pd.Series) -> pd.Series:
     """Leva a marca de retido por ponto (índice de ``pontos``) às linhas do resumo.
 
-    Casa por (g1, g2) arredondados a 6 casas. Devolve série booleana com o
+    Casa por (g1, g2) arredondados a 6 casas decimais. Devolve série booleana com o
     índice de ``resumo_k0``, no formato exigido pelas funções abaixo.
     """
     chaves = set(zip(
@@ -349,6 +349,14 @@ def mascara_retidos(resumo_k0: pd.DataFrame, pontos: pd.DataFrame, retido: pd.Se
     ))
     m = [(a, b) in chaves for a, b in zip(resumo_k0["g1"].round(6), resumo_k0["g2"].round(6))]
     return pd.Series(m, index=resumo_k0.index, name="retido")
+
+
+def _mascara_estrita(retido: pd.Series, resumo: pd.DataFrame) -> pd.Series:
+    if retido.dtype != bool or not retido.index.equals(resumo.index):
+        raise ValueError(
+            "retido deve ser booleana com o mesmo indice do resumo; use mascara_retidos"
+        )
+    return retido
 
 
 def _so_k0(resumo: pd.DataFrame) -> pd.DataFrame:
@@ -361,7 +369,7 @@ def ajustar_todos(resumo_k0: pd.DataFrame, retido: pd.Series, ajustar_fn=ajustar
     ``retido`` é booleana e alinhada pelo índice a ``resumo_k0`` (ver
     ``mascara_retidos``). ``ajustar_fn`` é injetável (testes).
     """
-    r = retido.reindex(resumo_k0.index).fillna(False).astype(bool)
+    r = _mascara_estrita(retido, resumo_k0)
     treino = _so_k0(resumo_k0[~r])
     out: list[Ajuste] = []
     for (teste, n1, n2, alfa), g in treino.groupby(_CHAVE, sort=True):
@@ -407,7 +415,7 @@ def validar_retidos(ajustes: list[Ajuste], resumo_k0: pd.DataFrame, retido: pd.S
 
     ``retido`` é booleana alinhada pelo índice a ``resumo_k0``.
     """
-    r = retido.reindex(resumo_k0.index).fillna(False).astype(bool)
+    r = _mascara_estrita(retido, resumo_k0)
     ret = _so_k0(resumo_k0[r])
     partes = [_avaliar(a, l) for a in ajustes if len(l := _linhas(ret, a))]
     return pd.concat(partes, ignore_index=True) if partes else pd.DataFrame()
@@ -424,6 +432,8 @@ def validar_externas(ajustes: list[Ajuste], resumo_validacao_k0: pd.DataFrame, r
     """Como ``validar_retidos``, nas populações externas (g1, g2 teóricos).
 
     Acrescenta ``populacao`` e ``dominio`` ("dentro" ou "extrapolacao").
+    ``ajustes`` deve vir de ``ajustar_todos`` com a máscara de retidos, para
+    nunca terem visto pontos retidos.
     """
     res = _so_k0(resumo_validacao_k0)
     partes = []
@@ -479,6 +489,12 @@ def sensibilidade_nao_monotonas(
     ``max_abs_delta_taxa`` é a maior |taxa prevista sem - com| na malha viável
     (passos default 0,01 x 0,05). Uma linha por (teste, n1, n2, alfa).
     """
+    if resumo_k0_retidos is not None:
+        comum = set(_chave_pt(resumo_k0_treino["g1"], resumo_k0_treino["g2"])) & set(
+            _chave_pt(resumo_k0_retidos["g1"], resumo_k0_retidos["g2"])
+        )
+        if comum:
+            raise ValueError(f"{len(comum)} pontos retidos aparecem no treino (vazamento)")
     nm = regiao[regiao["viavel"].astype(bool) & ~regiao["monotona"].astype(bool)]
     nm_chaves = set(_chave_pt(nm["g1"], nm["g2"]))
     treino = _so_k0(resumo_k0_treino)
