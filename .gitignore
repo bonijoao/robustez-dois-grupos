@@ -2,3 +2,4 @@ resultados/
 .venv/
 __pycache__/
 .superpowers/
+.worktrees/
