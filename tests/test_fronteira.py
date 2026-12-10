@@ -161,3 +161,91 @@ def test_banda_bootstrap_reprodutivel():
     deg = Ajuste("x", 10, 10, 0.05, None, np.nan, np.nan, False, "", None, 0.05)
     b3 = banda_bootstrap(deg, malha, 0.05, n_boot=5)
     assert set(b3["p_robusto"]) == {1.0}
+
+
+# ---------------------------------------------------------------------------
+# Tarefa 3: validação fora da amostra
+# ---------------------------------------------------------------------------
+
+from robustez2m.fronteira import (  # noqa: E402
+    acuracias,
+    ajustar_todos,
+    dentro_do_dominio,
+    sensibilidade_nao_monotonas,
+    validar_externas,
+    validar_retidos,
+)
+
+
+def _resumo_sintetico(n_rep=10_000, seed=3):
+    d, p = _dados_probit(seed=seed, n_rep=n_rep)
+    d["n1"], d["n2"], d["alfa"], d["teste"], d["k"] = 10, 10, 0.05, "t_clas", 0
+    return d
+
+
+def test_acerto_tolerante():
+    d = _resumo_sintetico()
+    aj = ajustar(d[["g1", "g2", "n_rej", "n_rep"]], "t_clas", 10, 10, 0.05)
+    aj.prever_fn = lambda g1, g2: np.full(np.shape(g1), 0.05)  # prevê "robusto"
+    ret = pd.DataFrame({"g1": [1.0], "g2": [3.0], "n1": 10, "n2": 10, "alfa": 0.05,
+                        "teste": "t_clas", "k": 0, "n_rej": 755, "n_rep": 10_000})
+    v = validar_retidos([aj], ret, pd.Series([True], index=ret.index))
+    assert len(v) == 1
+    r = v.iloc[0]
+    assert r.taxa_obs == 0.0755 and r.classe_prev == "robusto" and r.classe_obs == "liberal"
+    assert not r.acerto_estrito
+    assert r.acerto_tolerante
+
+
+def test_dominio():
+    regiao = pd.read_csv(REGIAO)
+    assert not dentro_do_dominio(43.0, 3000.0, regiao)  # LogNormal
+    assert not dentro_do_dominio(0.0, -1.5, regiao)  # Beta(0,5; 0,5)
+    assert dentro_do_dominio(0.0, 6.0, regiao)  # t(5)
+    assert dentro_do_dominio(1.414, 3.0, regiao)  # Gama(2)
+
+
+def test_retidos_nunca_no_ajuste():
+    d = _resumo_sintetico()
+    retido = pd.Series(np.random.default_rng(1).random(len(d)) < 0.2, index=d.index)
+    vistos = []
+
+    def espiao(dados, teste, n1, n2, alfa):
+        vistos.extend(zip(dados["g1"].round(9), dados["g2"].round(9)))
+        return ajustar(dados, teste, n1, n2, alfa)
+
+    ajs = ajustar_todos(d, retido, ajustar_fn=espiao)
+    assert len(ajs) == 1
+    ret = set(zip(d.loc[retido, "g1"].round(9), d.loc[retido, "g2"].round(9)))
+    assert retido.sum() > 0 and len(vistos) == (~retido).sum()
+    assert not (ret & set(vistos))
+
+
+def test_validacao_e_acuracias_sinteticas():
+    d = _resumo_sintetico()
+    retido = pd.Series(np.random.default_rng(2).random(len(d)) < 0.2, index=d.index)
+    ajs = ajustar_todos(d, retido)
+    v = validar_retidos(ajs, d, retido)
+    assert len(v) == retido.sum()
+    assert (v.acerto_tolerante | ~v.acerto_estrito).all()  # estrito implica tolerante
+    a = acuracias(v)
+    assert set(a.nivel) == {"teste", "combinacao", "alfa", "total"}
+    assert a.loc[a.nivel == "total", "n"].iloc[0] == len(v)
+    assert a.loc[a.nivel == "total", "acuracia_estrita"].iloc[0] > 0.9
+
+
+def test_externas_dominio_e_sensibilidade():
+    regiao = pd.read_csv(REGIAO)
+    d = _resumo_sintetico()
+    ajs = ajustar_todos(d, pd.Series(False, index=d.index))
+    ext = pd.DataFrame({"populacao": ["t5", "lognormal"], "g1": [0.0, 43.0], "g2": [6.0, 3000.0],
+                        "n1": 10, "n2": 10, "alfa": 0.05, "teste": "t_clas", "k": 0,
+                        "n_rej": [500, 900], "n_rep": 10_000})
+    e = validar_externas(ajs, ext, regiao)
+    assert list(e.dominio) == ["dentro", "extrapolacao"]
+    assert list(e.populacao) == ["t5", "lognormal"]
+    nm = regiao[regiao.viavel & ~regiao.monotona].iloc[0]
+    d2 = pd.concat([d, d.iloc[[0]].assign(g1=nm.g1, g2=nm.g2)], ignore_index=True)
+    s = sensibilidade_nao_monotonas(d2, regiao, resumo_k0_retidos=d.iloc[:5], passo_g1=0.1, passo_g2=1.0)
+    assert len(s) == 1 and s.n_nao_monotonos.iloc[0] >= 1
+    assert s.max_abs_delta_taxa.iloc[0] >= 0

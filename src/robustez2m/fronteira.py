@@ -29,6 +29,8 @@ import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 from scipy.stats import norm
+
+from robustez2m.analise import ic_clopper_pearson
 from patsy import build_design_matrices, dmatrix
 from statsmodels.tools.sm_exceptions import (
     ConvergenceWarning,
@@ -185,6 +187,14 @@ G1_MAX = 3.0
 _BLOCO = 8000  # pontos da malha por bloco no bootstrap (limita a memória)
 
 
+def borda_inferior(regiao: pd.DataFrame):
+    """Devolve ``f(g1)``: menor g2 viável, interpolado linearmente entre as colunas da grade."""
+    v = regiao[regiao["viavel"].astype(bool)].groupby("g1")["g2"].min().sort_index()
+    xs = v.index.to_numpy(float)
+    ys = v.to_numpy(float)
+    return lambda g1: np.interp(np.asarray(g1, float), xs, ys)
+
+
 def malha_viavel(
     regiao: pd.DataFrame, passo_g1: float = 0.01, passo_g2: float = 0.05, g2_max: float = 20.0
 ) -> pd.DataFrame:
@@ -194,10 +204,9 @@ def malha_viavel(
     grade, do menor g2 viável; pontos abaixo dela saem. Os valores são
     múltiplos inteiros dos passos (sem acúmulo de erro de ponto flutuante).
     """
-    v = regiao[regiao["viavel"].astype(bool)].groupby("g1")["g2"].min().sort_index()
     i = np.arange(int(round(G1_MAX / passo_g1)) + 1)
     g1 = np.round(i * passo_g1, 10)
-    borda = np.interp(g1, v.index.to_numpy(float), v.to_numpy(float))
+    borda = borda_inferior(regiao)(g1)
     g2_min = float(regiao["g2"].min())
     j = np.arange(int(round(g2_min / passo_g2)), int(round(g2_max / passo_g2)) + 1)
     g2 = np.round(j * passo_g2, 10)
@@ -319,3 +328,178 @@ def resumo_classes(ajuste, malha: pd.DataFrame, alfa: float) -> dict:
         "conservador": float((cls == "conservador").sum() / n),
         "borda_robusta": borda,
     }
+
+
+# ---------------------------------------------------------------------------
+# Validação fora da amostra e sensibilidade aos pontos não monótonos
+# ---------------------------------------------------------------------------
+
+G2_MAX = 20.0
+_CHAVE = ["teste", "n1", "n2", "alfa"]
+
+
+def mascara_retidos(resumo_k0: pd.DataFrame, pontos: pd.DataFrame, retido: pd.Series) -> pd.Series:
+    """Leva a marca de retido por ponto (índice de ``pontos``) às linhas do resumo.
+
+    Casa por (g1, g2) arredondados a 6 casas. Devolve série booleana com o
+    índice de ``resumo_k0``, no formato exigido pelas funções abaixo.
+    """
+    chaves = set(zip(
+        pontos.loc[retido.to_numpy(bool), "g1"].round(6), pontos.loc[retido.to_numpy(bool), "g2"].round(6)
+    ))
+    m = [(a, b) in chaves for a, b in zip(resumo_k0["g1"].round(6), resumo_k0["g2"].round(6))]
+    return pd.Series(m, index=resumo_k0.index, name="retido")
+
+
+def _so_k0(resumo: pd.DataFrame) -> pd.DataFrame:
+    return resumo[resumo["k"] == 0] if "k" in resumo.columns else resumo
+
+
+def ajustar_todos(resumo_k0: pd.DataFrame, retido: pd.Series, ajustar_fn=ajustar) -> list[Ajuste]:
+    """Ajusta cada (teste, n1, n2, alfa) usando SÓ as linhas não retidas.
+
+    ``retido`` é booleana e alinhada pelo índice a ``resumo_k0`` (ver
+    ``mascara_retidos``). ``ajustar_fn`` é injetável (testes).
+    """
+    r = retido.reindex(resumo_k0.index).fillna(False).astype(bool)
+    treino = _so_k0(resumo_k0[~r])
+    out: list[Ajuste] = []
+    for (teste, n1, n2, alfa), g in treino.groupby(_CHAVE, sort=True):
+        out.append(ajustar_fn(g[["g1", "g2", "n_rej", "n_rep"]], teste, int(n1), int(n2), float(alfa)))
+    return out
+
+
+def _ic99(n_rej: np.ndarray, n_rep: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    ics = [ic_clopper_pearson(int(x), int(n)) for x, n in zip(n_rej, n_rep)]
+    return np.array([c[0] for c in ics], float), np.array([c[1] for c in ics], float)
+
+
+def _avaliar(ajuste: Ajuste, linhas: pd.DataFrame) -> pd.DataFrame:
+    """Compara a previsão do ajuste com as taxas observadas de ``linhas``."""
+    n_rej = linhas["n_rej"].to_numpy(float)
+    n_rep = linhas["n_rep"].to_numpy(float)
+    lo, hi = _ic99(n_rej, n_rep)
+    obs = n_rej / n_rep
+    prev = prever(ajuste, linhas["g1"].to_numpy(float), linhas["g2"].to_numpy(float))
+    a = ajuste.alfa
+    c_obs, c_prev = classificar(obs, a), classificar(prev, a)
+    c_lo, c_hi = classificar(lo, a), classificar(hi, a)
+    out = pd.DataFrame({
+        "teste": ajuste.teste, "n1": ajuste.n1, "n2": ajuste.n2, "alfa": a,
+        "g1": linhas["g1"].to_numpy(float), "g2": linhas["g2"].to_numpy(float),
+        "taxa_obs": obs, "ic99_lo": lo, "ic99_hi": hi, "taxa_prev": prev,
+        "classe_obs": c_obs, "classe_prev": c_prev,
+        "acerto_estrito": c_obs == c_prev,
+        # erro tolerante: o IC inteiro numa só classe, diferente da prevista
+        "acerto_tolerante": ~((c_lo == c_hi) & (c_lo != c_prev)),
+    })
+    return out
+
+
+def _linhas(resumo: pd.DataFrame, ajuste: Ajuste) -> pd.DataFrame:
+    m = (resumo["teste"] == ajuste.teste) & (resumo["n1"] == ajuste.n1) \
+        & (resumo["n2"] == ajuste.n2) & np.isclose(resumo["alfa"].astype(float), ajuste.alfa)
+    return resumo[m]
+
+
+def validar_retidos(ajustes: list[Ajuste], resumo_k0: pd.DataFrame, retido: pd.Series) -> pd.DataFrame:
+    """Uma linha por (teste, n1, n2, alfa, ponto retido).
+
+    ``retido`` é booleana alinhada pelo índice a ``resumo_k0``.
+    """
+    r = retido.reindex(resumo_k0.index).fillna(False).astype(bool)
+    ret = _so_k0(resumo_k0[r])
+    partes = [_avaliar(a, l) for a in ajustes if len(l := _linhas(ret, a))]
+    return pd.concat(partes, ignore_index=True) if partes else pd.DataFrame()
+
+
+def dentro_do_dominio(g1: float, g2: float, regiao: pd.DataFrame) -> bool:
+    """0 <= g1 <= 3, g2 <= 20 e g2 maior ou igual à borda inferior interpolada."""
+    if not (0.0 <= g1 <= G1_MAX) or g2 > G2_MAX:
+        return False
+    return bool(g2 >= float(borda_inferior(regiao)(g1)) - 1e-9)
+
+
+def validar_externas(ajustes: list[Ajuste], resumo_validacao_k0: pd.DataFrame, regiao: pd.DataFrame) -> pd.DataFrame:
+    """Como ``validar_retidos``, nas populações externas (g1, g2 teóricos).
+
+    Acrescenta ``populacao`` e ``dominio`` ("dentro" ou "extrapolacao").
+    """
+    res = _so_k0(resumo_validacao_k0)
+    partes = []
+    for a in ajustes:
+        l = _linhas(res, a)
+        if not len(l):
+            continue
+        p = _avaliar(a, l)
+        p.insert(0, "populacao", l["populacao"].to_numpy())
+        p["dominio"] = [
+            "dentro" if dentro_do_dominio(x, y, regiao) else "extrapolacao"
+            for x, y in zip(p["g1"], p["g2"])
+        ]
+        partes.append(p)
+    return pd.concat(partes, ignore_index=True) if partes else pd.DataFrame()
+
+
+def acuracias(df: pd.DataFrame) -> pd.DataFrame:
+    """Acurácia estrita e tolerante por teste, combinação (n1, n2), alfa e total.
+
+    Colunas: nivel, chave, n, acuracia_estrita, acuracia_tolerante. O filtro
+    de domínio (validação externa) é responsabilidade de quem chama.
+    """
+    d = df.assign(combinacao=df["n1"].astype(str) + "x" + df["n2"].astype(str), todos="total")
+    linhas = []
+    for nivel, col in [("teste", "teste"), ("combinacao", "combinacao"), ("alfa", "alfa"), ("total", "todos")]:
+        for chave, g in d.groupby(col, sort=False):
+            linhas.append({
+                "nivel": nivel, "chave": str(chave), "n": len(g),
+                "acuracia_estrita": float(g["acerto_estrito"].mean()),
+                "acuracia_tolerante": float(g["acerto_tolerante"].mean()),
+            })
+    return pd.DataFrame(linhas, columns=["nivel", "chave", "n", "acuracia_estrita", "acuracia_tolerante"])
+
+
+def _chave_pt(g1, g2):
+    return list(zip(np.round(np.asarray(g1, float), 6), np.round(np.asarray(g2, float), 6)))
+
+
+def sensibilidade_nao_monotonas(
+    resumo_k0_treino: pd.DataFrame,
+    regiao: pd.DataFrame,
+    resumo_k0_retidos: pd.DataFrame | None = None,
+    ajustar_fn=ajustar,
+    passo_g1: float = 0.01,
+    passo_g2: float = 0.05,
+) -> pd.DataFrame:
+    """Reajusta sem os pontos não monótonos (viavel e não monotona na região).
+
+    ``resumo_k0_treino`` traz só pontos de treino; ``resumo_k0_retidos`` (opcional)
+    traz os retidos, usados para ``delta_acuracia_retidos`` = acurácia estrita
+    sem os não monótonos menos a acurácia com eles (NaN se não fornecido).
+    ``max_abs_delta_taxa`` é a maior |taxa prevista sem - com| na malha viável
+    (passos default 0,01 x 0,05). Uma linha por (teste, n1, n2, alfa).
+    """
+    nm = regiao[regiao["viavel"].astype(bool) & ~regiao["monotona"].astype(bool)]
+    nm_chaves = set(_chave_pt(nm["g1"], nm["g2"]))
+    treino = _so_k0(resumo_k0_treino)
+    eh_nm = pd.Series([c in nm_chaves for c in _chave_pt(treino["g1"], treino["g2"])], index=treino.index)
+    malha = malha_viavel(regiao, passo_g1, passo_g2)
+    mg1, mg2 = malha["g1"].to_numpy(), malha["g2"].to_numpy()
+    linhas = []
+    for (teste, n1, n2, alfa), g in treino.groupby(_CHAVE, sort=True):
+        cols = ["g1", "g2", "n_rej", "n_rep"]
+        n1, n2, alfa = int(n1), int(n2), float(alfa)
+        com = ajustar_fn(g[cols], teste, n1, n2, alfa)
+        sem = ajustar_fn(g[~eh_nm.loc[g.index]][cols], teste, n1, n2, alfa)
+        delta = float(np.max(np.abs(prever(sem, mg1, mg2) - prever(com, mg1, mg2))))
+        dacc = float("nan")
+        if resumo_k0_retidos is not None:
+            ret = _linhas(_so_k0(resumo_k0_retidos), com)
+            if len(ret):
+                dacc = float(_avaliar(sem, ret)["acerto_estrito"].mean() - _avaliar(com, ret)["acerto_estrito"].mean())
+        linhas.append({
+            "teste": teste, "n1": n1, "n2": n2, "alfa": alfa,
+            "n_nao_monotonos": int(eh_nm.loc[g.index].sum()),
+            "max_abs_delta_taxa": delta, "delta_acuracia_retidos": dacc,
+        })
+    return pd.DataFrame(linhas)
