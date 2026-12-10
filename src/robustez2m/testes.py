@@ -6,6 +6,7 @@ Para cada versão vetorizada há uma gêmea ``*_ingenuo`` com laço explícito
 sobre as linhas e aritmética escalar, usada só para verificar a igualdade.
 """
 
+import warnings
 from math import sqrt
 from typing import Callable
 
@@ -156,8 +157,133 @@ def p_bootstrap(t_obs: np.ndarray, t_nula: np.ndarray) -> np.ndarray:
     return (1.0 + cont) / (B + 1.0)
 
 
+# ------------------------------------------------- Yuen, WMW e Brunner-Munzel
+def _aparado(x: np.ndarray, corte: float):
+    """Média aparada, variância winsorizada (ddof=1), g e h por linha."""
+    n = x.shape[1]
+    g = int(np.floor(corte * n))
+    s = np.sort(x, axis=1)
+    h = n - 2 * g
+    media = s[:, g : n - g].mean(axis=1)
+    w = s.copy()
+    if g > 0:
+        w[:, :g] = s[:, [g]]
+        w[:, n - g :] = s[:, [n - g - 1]]
+    return media, np.var(w, ddof=1, axis=1), h
+
+
+def estat_yuen(
+    x1: np.ndarray, x2: np.ndarray, corte: float = 0.2
+) -> tuple[np.ndarray, np.ndarray]:
+    """Estatística de Yuen-Welch ``(t, nu)``, uma por linha.
+
+    Denominador nulo: t = 0 se a diferença é 0, ±inf caso contrário (nu = 1).
+    """
+    n1, n2 = x1.shape[1], x2.shape[1]
+    m1, w1, h1 = _aparado(x1, corte)
+    m2, w2, h2 = _aparado(x2, corte)
+    d1 = (n1 - 1) * w1 / (h1 * (h1 - 1))
+    d2 = (n2 - 1) * w2 / (h2 * (h2 - 1))
+    num = m1 - m2
+    den = np.sqrt(d1 + d2)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t = num / den
+        nu = (d1 + d2) ** 2 / (d1**2 / (h1 - 1) + d2**2 / (h2 - 1))
+    nulo = den == 0.0
+    t = np.where(nulo, np.where(num == 0.0, 0.0, np.copysign(np.inf, num)), t)
+    nu = np.where(nulo, 1.0, nu)
+    return t, nu
+
+
+def p_yuen(x1: np.ndarray, x2: np.ndarray, corte: float = 0.2) -> np.ndarray:
+    t, nu = estat_yuen(x1, x2, corte)
+    return 2.0 * stats.t.sf(np.abs(t), nu)
+
+
+def p_wmw(x1: np.ndarray, x2: np.ndarray) -> np.ndarray:
+    """Wilcoxon-Mann-Whitney: normal com correção de empates e continuidade."""
+    n1, n2 = x1.shape[1], x2.shape[1]
+    n = n1 + n2
+    z = np.concatenate([x1, x2], axis=1)
+    r = stats.rankdata(z, axis=1)
+    u1 = r[:, :n1].sum(axis=1) - n1 * (n1 + 1) / 2.0
+    u = np.maximum(u1, n1 * n2 - u1)
+    # soma de (t^3 - t) sobre grupos empatados = soma por elemento de (t_i^2 - 1)
+    tam = stats.rankdata(z, method="max", axis=1) - stats.rankdata(z, method="min", axis=1) + 1.0
+    emp = (tam**2 - 1.0).sum(axis=1)
+    s = np.sqrt(n1 * n2 / 12.0 * ((n + 1) - emp / (n * (n - 1))))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        zs = (u - n1 * n2 / 2.0 - 0.5) / s
+    p = np.minimum(2.0 * stats.norm.sf(zs), 1.0)
+    return np.where(s == 0.0, 1.0, p)  # tudo empatado: sem evidência
+
+
+def p_brunner_munzel(x1: np.ndarray, x2: np.ndarray) -> np.ndarray:
+    """Brunner-Munzel com distribuição t (fórmulas do ``scipy``).
+
+    Variância estimada nula (separação completa ou tudo empatado): p = 0 se o
+    efeito estimado difere de 1/2, p = 1 caso contrário.
+    """
+    nx, ny = x1.shape[1], x2.shape[1]
+    rc = stats.rankdata(np.concatenate([x1, x2], axis=1), axis=1)
+    rcx, rcy = rc[:, :nx], rc[:, nx:]
+    rx, ry = stats.rankdata(x1, axis=1), stats.rankdata(x2, axis=1)
+    mcx, mcy = rcx.mean(axis=1), rcy.mean(axis=1)
+    tx = rcx - rx - mcx[:, None] + rx.mean(axis=1)[:, None]
+    ty = rcy - ry - mcy[:, None] + ry.mean(axis=1)[:, None]
+    a = (tx**2).sum(axis=1) / (nx - 1) * nx
+    b = (ty**2).sum(axis=1) / (ny - 1) * ny
+    num = nx * ny * (mcy - mcx)
+    nulo = (a + b) == 0.0
+    a_, b_ = np.where(nulo, 1.0, a), np.where(nulo, 1.0, b)
+    w = num / ((nx + ny) * np.sqrt(a_ + b_))
+    df = (a_ + b_) ** 2 / (a_**2 / (nx - 1) + b_**2 / (ny - 1))
+    p = 2.0 * stats.t.sf(np.abs(w), df)
+    return np.where(nulo, np.where(num == 0.0, 1.0, 0.0), p)
+
+
+# ---------------------------------------------------- ingênuas (scipy por linha)
+def p_yuen_ingenuo(x1: np.ndarray, x2: np.ndarray, corte: float = 0.2) -> np.ndarray:
+    out = np.empty(x1.shape[0])
+    for i in range(x1.shape[0]):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            p = stats.ttest_ind(x1[i], x2[i], trim=corte, equal_var=False).pvalue
+        out[i] = 1.0 if np.isnan(p) else p  # 0/0: diferença nula, t = 0
+    return out
+
+
+def p_wmw_ingenuo(x1: np.ndarray, x2: np.ndarray) -> np.ndarray:
+    out = np.empty(x1.shape[0])
+    for i in range(x1.shape[0]):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            p = stats.mannwhitneyu(
+                x1[i], x2[i], alternative="two-sided", method="asymptotic", use_continuity=True
+            ).pvalue
+        out[i] = 1.0 if np.isnan(p) else p  # tudo empatado
+    return out
+
+
+def p_brunner_munzel_ingenuo(x1: np.ndarray, x2: np.ndarray) -> np.ndarray:
+    out = np.empty(x1.shape[0])
+    for i in range(x1.shape[0]):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            res = stats.brunnermunzel(x1[i], x2[i], alternative="two-sided", distribution="t")
+        if np.isnan(res.pvalue):
+            # variância nula: estatística ±inf (efeito != 1/2) ou 0/0 (efeito = 1/2)
+            out[i] = 0.0 if np.isinf(res.statistic) else 1.0
+        else:
+            out[i] = res.pvalue
+    return out
+
+
 TESTES_FECHADOS: dict[str, Callable] = {
     "t_clas": p_t_classico,
     "t_satt": p_t_satterthwaite,
     "t_min": p_t_gl_minimo,
+    "yuen": p_yuen,
+    "wmw": p_wmw,
+    "bm": p_brunner_munzel,
 }
