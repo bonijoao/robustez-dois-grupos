@@ -279,6 +279,167 @@ def p_brunner_munzel_ingenuo(x1: np.ndarray, x2: np.ndarray) -> np.ndarray:
     return out
 
 
+# ------------------------------------------------------------ teste de permutação
+_TOL_REL = 1e-12
+
+
+def _tol_perm(z: np.ndarray, delta: float) -> float:
+    # Mesma fórmula nas duas versões (a ingênua usa o z não deslocado): a soma
+    # por caminhos distintos difere por ulps, e a tolerância torna a contagem
+    # |D*| >= |D_obs| idêntica.
+    return _TOL_REL * (float(np.abs(z).max()) + abs(delta) + 1.0)
+
+
+def _idx_perm(rng: np.random.Generator, B: int, N: int, base: np.ndarray) -> np.ndarray:
+    # Um único consumo do rng por repetição, reaproveitado para todos os k.
+    return rng.permuted(base, axis=1)
+
+
+def p_permutacao(
+    x1: np.ndarray,
+    x2: np.ndarray,
+    desloc,
+    rng: np.random.Generator,
+    B: int,
+    bloco_reps: int = 500,
+) -> np.ndarray:
+    """p-valor de permutação bilateral, shape ``(len(desloc), R)``.
+
+    Estatística |média1 - média2|, p = (1 + #{|D*| >= |D_obs| - tol}) / (B + 1).
+    Por repetição, ``rng.permuted`` gera B permutações de ``z = (x1, x2)``;
+    ``S`` (soma do grupo 1) e ``C`` (quantos vieram do grupo 2) servem a todo
+    deslocamento d de x2: soma do grupo 1 = S + d*C, do grupo 2 = soma(z) +
+    d*n2 - (S + d*C). Repetições processadas em fatias de ``bloco_reps``.
+    """
+    R, n1 = x1.shape
+    n2 = x2.shape[1]
+    N = n1 + n2
+    base = np.tile(np.arange(N, dtype=np.int32), (B, 1))
+    desloc = [float(d) for d in desloc]
+    out = np.empty((len(desloc), R))
+    for ini in range(0, R, bloco_reps):
+        fim = min(ini + bloco_reps, R)
+        m = fim - ini
+        S = np.empty((m, B))
+        C = np.empty((m, B))
+        for j in range(m):
+            z = np.concatenate([x1[ini + j], x2[ini + j]])
+            i1 = _idx_perm(rng, B, N, base)[:, :n1]
+            S[j] = z[i1].sum(axis=1)
+            C[j] = (i1 >= n1).sum(axis=1)
+        z_all = np.concatenate([x1[ini:fim], x2[ini:fim]], axis=1)
+        tot = z_all.sum(axis=1)[:, None]
+        m1, m2 = x1[ini:fim].mean(axis=1), x2[ini:fim].mean(axis=1)
+        esc = np.abs(z_all).max(axis=1)
+        for k, d in enumerate(desloc):
+            s1 = S + d * C
+            s2 = tot + d * n2 - s1
+            dstar = np.abs(s1 / n1 - s2 / n2)
+            dobs = np.abs(m1 - (m2 + d))
+            tol = _TOL_REL * (esc + abs(d) + 1.0)
+            cont = (dstar >= (dobs - tol)[:, None]).sum(axis=1)
+            out[k, ini:fim] = (1.0 + cont) / (B + 1.0)
+    return out
+
+
+def p_permutacao_ingenuo(
+    x1: np.ndarray,
+    x2: np.ndarray,
+    desloc,
+    rng: np.random.Generator,
+    B: int,
+    bloco_reps: int = 500,
+) -> np.ndarray:
+    """Gêmea ingênua: desloca de fato x2, permuta os dados e laça sobre b.
+
+    Mesmo consumo do ``rng`` (uma ``rng.permuted`` por repetição, em ordem);
+    ``bloco_reps`` é aceito só por compatibilidade de assinatura.
+    """
+    R, n1 = x1.shape
+    N = n1 + x2.shape[1]
+    base = np.tile(np.arange(N, dtype=np.int32), (B, 1))
+    desloc = [float(d) for d in desloc]
+    out = np.empty((len(desloc), R))
+    for r in range(R):
+        idx = _idx_perm(rng, B, N, base)
+        z0 = np.concatenate([x1[r], x2[r]])
+        for k, d in enumerate(desloc):
+            zk = np.concatenate([x1[r], x2[r] + d])
+            dobs = abs(x1[r].mean() - zk[n1:].mean())
+            tol = _tol_perm(z0, d)
+            cont = 0
+            for b in range(B):
+                dstar = abs(zk[idx[b, :n1]].mean() - zk[idx[b, n1:]].mean())
+                if dstar >= dobs - tol:
+                    cont += 1
+            out[k, r] = (1.0 + cont) / (B + 1.0)
+    return out
+
+
+# ------------------------------------------------------- bootstrap-t de Yuen
+def dist_nula_yuen_boot(
+    x1: np.ndarray, x2: np.ndarray, rng: np.random.Generator, B: int, corte: float = 0.2
+) -> np.ndarray:
+    """Nula bootstrap-t de Yuen, shape ``(R, B)``.
+
+    Cada grupo é centrado na própria média aparada e reamostrado com reposição.
+    Por repetição, ordem fixa de consumo do rng: ``integers(0, n1, (B, n1))``
+    para o grupo 1 e depois ``integers(0, n2, (B, n2))`` para o grupo 2.
+    Reamostras degeneradas seguem a convenção de ``estat_yuen`` (sem NaN).
+    A nula não depende do deslocamento de x2.
+    """
+    R, n1 = x1.shape
+    n2 = x2.shape[1]
+    out = np.empty((R, B))
+    for i in range(R):
+        c1 = x1[i] - _aparado(x1[i : i + 1], corte)[0][0]
+        c2 = x2[i] - _aparado(x2[i : i + 1], corte)[0][0]
+        g1 = c1[rng.integers(0, n1, size=(B, n1))]
+        g2 = c2[rng.integers(0, n2, size=(B, n2))]
+        out[i] = estat_yuen(g1, g2, corte)[0]
+    return out
+
+
+def _yuen_escalar(a: np.ndarray, b: np.ndarray, corte: float) -> float:
+    def partes(v):
+        n = len(v)
+        g = int(np.floor(corte * n))
+        s = np.sort(v)
+        h = n - 2 * g
+        w = s.copy()
+        if g > 0:
+            w[:g] = s[g]
+            w[n - g :] = s[n - g - 1]
+        return n, h, s[g : n - g].mean(), np.var(w, ddof=1)
+
+    n1, h1, m1, w1 = partes(a)
+    n2, h2, m2, w2 = partes(b)
+    d1 = (n1 - 1) * w1 / (h1 * (h1 - 1))
+    d2 = (n2 - 1) * w2 / (h2 * (h2 - 1))
+    num = m1 - m2
+    den = sqrt(d1 + d2)
+    if den == 0.0:
+        return 0.0 if num == 0.0 else float(np.copysign(np.inf, num))
+    return float(num / den)
+
+
+def dist_nula_yuen_boot_ingenuo(
+    x1: np.ndarray, x2: np.ndarray, rng: np.random.Generator, B: int, corte: float = 0.2
+) -> np.ndarray:
+    """Gêmea ingênua: mesmo consumo do rng, laço sobre b com Yuen escalar."""
+    R, n1 = x1.shape
+    n2 = x2.shape[1]
+    out = np.empty((R, B))
+    for i in range(R):
+        c1 = x1[i] - _aparado(x1[i : i + 1], corte)[0][0]
+        c2 = x2[i] - _aparado(x2[i : i + 1], corte)[0][0]
+        i1 = rng.integers(0, n1, size=(B, n1))
+        i2 = rng.integers(0, n2, size=(B, n2))
+        for b in range(B):
+            out[i, b] = _yuen_escalar(c1[i1[b]], c2[i2[b]], corte)
+    return out
+
+
 TESTES_FECHADOS: dict[str, Callable] = {
     "t_clas": p_t_classico,
     "t_satt": p_t_satterthwaite,
