@@ -4,7 +4,7 @@ subtitle: "Reprodução de Silva e Ferreira (2002) e um metamodelo em assimetria
 author:
   - name: João Paulo Bonifácio
     affiliation: Universidade Federal de Lavras
-  - name: uaipedro
+  - name: Pedro Mambelli Fernandes
     affiliation: Universidade Federal de Lavras
 date: last-modified
 date-format: "D [de] MMMM [de] YYYY"

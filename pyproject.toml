@@ -5,8 +5,8 @@ description = "Reprodução e fronteiras de robustez do teste de igualdade de du
 readme = "README.md"
 requires-python = ">=3.12"
 authors = [
-    { name = "bonijoao" },
-    { name = "uaipedro" },
+    { name = "João Paulo Bonifácio" },
+    { name = "Pedro Mambelli Fernandes" },
 ]
 dependencies = [
     "numpy",
