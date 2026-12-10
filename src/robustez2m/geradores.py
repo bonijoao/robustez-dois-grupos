@@ -279,5 +279,6 @@ class TStudent(_Base):
         return 6.0 / (self.gl - 4.0)
 
     def amostrar(self, rng, n_rep, n):
-        eps = stdtrit(self.gl, _uniformes(rng, n_rep, n))
+        u = np.clip(_uniformes(rng, n_rep, n), 1e-200, 1.0 - 1e-16)  # stdtrit dá ±inf em u ~ 1e-300
+        eps = stdtrit(self.gl, u)
         return _padronizar(eps, 0.0, sqrt(self.gl / (self.gl - 2.0)))

@@ -27,7 +27,7 @@ def test_bloco_nove_testes_colunas_e_tipos():
         assert df[t].dtype == np.float32
         assert not df[t].isna().any()
         assert df[t].between(0, 1).all()
-        if t != "bm":  # bm devolve p = 0 sob separação completa (convenção da Task 3)
+        if t != "bm":  # bm devolve p = 0 sob separação completa (convenção da Task 2)
             assert (df[t] > 0).all(), t
 
 
@@ -92,5 +92,12 @@ def test_uniformidade_sob_h0():
     df = motor.executar_bloco(b)
     for t in ["t_clas", "perm", "yuen", "wmw", "bm"]:
         p = stats.kstest(df[t].to_numpy().astype(float), "uniform").pvalue
-        print(t, p)
         assert p > 0.001, t
+
+
+def test_perm_e_yuen_boot_rejeitam_sob_deslocamento_k4():
+    """Motor com os 9 testes e k > 0: perm e yuen_boot devem ter poder bem acima de alfa."""
+    b = Bloco(Normal(), 5, 5, 200, 99, ks=(4,), testes=TESTES_TODOS)
+    df = motor.executar_bloco(b)
+    for t in ("perm", "yuen_boot"):
+        assert (df[t] <= 0.05).mean() > 0.3, t
