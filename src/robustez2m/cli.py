@@ -36,7 +36,19 @@ def main(argv=None) -> None:
     a3.add_argument("--saida", type=Path, default=Path("saidas/reproducao"))
     a3.add_argument("--n-rep", type=int, default=2000)
     a3.add_argument("--B", type=int, default=2000)
+    rv = sub.add_parser("regiao-viavel", help="região viável do sistema de Fleishman (CSV e figura)")
+    rv.add_argument("--saida", type=Path, default=Path("saidas/grade"))
     a = ap.parse_args(argv)
+    if a.comando == "regiao-viavel":
+        from . import fleishman
+
+        a.saida.mkdir(parents=True, exist_ok=True)
+        reg = fleishman.regiao_viavel()
+        reg.to_csv(a.saida / "regiao_viavel.csv", index=False)
+        fleishman.figura(reg, a.saida / "regiao_viavel.png")
+        print(f"viáveis: {int(reg.viavel.sum())}; não monótonas: "
+              f"{int((reg.viavel & ~reg.monotona).sum())}")
+        return
     if a.comando == "achado3":
         ini, fim, passo = (float(x) for x in a.betas.split(":"))
         betas = [round(ini + i * passo, 4) for i in range(int(round((fim - ini) / passo)) + 1)]

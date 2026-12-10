@@ -143,3 +143,44 @@ class Weibull(_Base):
     def amostrar(self, rng, n_rep, n):
         eps = (-np.log1p(-_uniformes(rng, n_rep, n))) ** (1.0 / self.forma)
         return _padronizar(eps, *self._mu_sigma)
+
+
+@dataclass(frozen=True)
+class Fleishman(_Base):
+    """População pelo método das potências: X = −c + bZ + cZ² + dZ³, padronizada."""
+
+    g1: float
+    g2: float
+    nome = "fleishman"
+
+    def __post_init__(self):
+        from .fleishman import coeficientes
+
+        object.__setattr__(self, "g1", float(self.g1))
+        object.__setattr__(self, "g2", float(self.g2))
+        s = coeficientes(self.g1, self.g2)
+        if s is None:
+            raise ValueError(f"ponto (g1={self.g1}, g2={self.g2}) fora da região viável de Fleishman")
+        object.__setattr__(self, "_coef", s)
+
+    @property
+    def parametros(self) -> dict[str, float]:
+        b, c, d = self._coef
+        return {"g1": self.g1, "g2": self.g2, "b": b, "c": c, "d": d}
+
+    @property
+    def id(self) -> str:
+        return f"fleishman(g1={self.g1!r},g2={self.g2!r})"
+
+    @property
+    def assimetria(self) -> float:
+        return self.g1
+
+    @property
+    def curtose(self) -> float:
+        return self.g2
+
+    def amostrar(self, rng, n_rep, n):
+        b, c, d = self._coef
+        z = ndtri(_uniformes(rng, n_rep, n))
+        return _padronizar(-c + b * z + c * z**2 + d * z**3, 0.0, 1.0)
