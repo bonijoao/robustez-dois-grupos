@@ -77,6 +77,8 @@ def par(n1: int, n2: int) -> str:
 
 def lista_pt(itens: list[str]) -> str:
     itens = list(itens)
+    if not itens:
+        return ""
     return itens[0] if len(itens) == 1 else ", ".join(itens[:-1]) + " e " + itens[-1]
 
 
@@ -434,6 +436,90 @@ def _rot(t: str) -> str:
     return fronteira.TESTES_ROTULOS.get(t, t)
 
 
+SIGLAS = {"t_clas": "t clás.", "t_satt": "Welch", "t_min": "gl mín.", "manly": "Manly",
+          "perm": "perm.", "yuen": "Yuen", "yuen_boot": "Yuen-B", "wmw": "WMW", "bm": "BM"}
+
+
+def _sufixo_alfa(alfa: float) -> str:
+    return str(int(round(alfa * 100)))
+
+
+def tabela_leitura_artigo(texto: str) -> str:
+    """Reescreve a tabela de leitura de ``fronteira`` numa linha por ponto (γ₁, γ₂) viável.
+
+    Colunas: γ₁, γ₂ e um teste por coluna (siglas de ``SIGLAS``). A célula traz o poder
+    observado em k = 2 (%) quando o teste é robusto no ponto, e "·" quando não é.
+    """
+    secoes = re.split(r"^## ", texto, flags=re.M)
+    poder = next(s_ for s_ in secoes if s_.startswith("Poder"))
+    linhas_tab = [l for l in poder.splitlines() if l.startswith("|")]
+    cab = [c.strip() for c in linhas_tab[0].strip("|").split("|")]
+    g2s = cab[1:]
+    saida = []
+    for l in linhas_tab[2:]:
+        cel = [c.strip() for c in l.strip("|").split("|")]
+        g1, valores = cel[0], cel[1:]
+        for g2, c in zip(g2s, valores):
+            if c == "—":
+                continue
+            pods = {}
+            if c != "nenhum":
+                for parte in c.split(";"):
+                    t, val = parte.strip().rsplit(" ", 1)
+                    pods[t] = val.rstrip("%")
+            saida.append([g1, num(float(g2.replace(",", ".")), 0)]
+                         + [pods.get(t, "·") for t in SIGLAS])
+    return _md(["γ₁", "γ₂"] + list(SIGLAS.values()), saida)
+
+
+def variaveis_postos(n1: int = 5, n2: int = 5) -> dict[str, str]:
+    """Tamanho exato do WMW assintótico e do Brunner–Munzel por enumeração dos postos.
+
+    Sob H0 com populações contínuas idênticas, as C(n1+n2, n1) alocações de postos são
+    equiprováveis e as duas estatísticas só dependem delas: o tamanho não depende da forma.
+    """
+    import itertools
+    from math import comb
+
+    n = n1 + n2
+    x, y = [], []
+    for c in itertools.combinations(range(n), n1):
+        x.append(c)
+        y.append(sorted(set(range(n)) - set(c)))
+    x, y = np.array(x, float), np.array(y, float)
+    pw, pb = testes.p_wmw(x, y), testes.p_brunner_munzel(x, y)
+    nome = f"{n1}x{n2}"
+    v = {f"n_alocacoes_{nome}": inteiro(comb(n, n1)),
+         f"wmw_pmin_{nome}": num(100 * float(pw.min()), 2),
+         f"bm_p_separacao_{nome}": num(100 * 2 / comb(n, n1), 2)}
+    for alfa in ALFAS:
+        sx = _sufixo_alfa(alfa)
+        v[f"wmw_tam_exato_{nome}_a{sx}"] = num(100 * float((pw <= alfa).mean()), 2)
+        v[f"bm_tam_exato_{nome}_a{sx}"] = num(100 * float((pb <= alfa).mean()), 2)
+    return v
+
+
+def variaveis_resumo_k0(arq: Path) -> dict[str, str]:
+    """Faixas das taxas observadas em k = 0 na grade (por teste, combinação e α)."""
+    v: dict[str, str] = {}
+    if not arq.exists():
+        return v
+    r = pd.read_parquet(arq)
+    k0 = r[r["k"] == 0]
+    for (t, n1, n2, alfa), g in k0.groupby(["teste", "n1", "n2", "alfa"]):
+        ch = f"{t}_{n1}x{n2}_a{_sufixo_alfa(alfa)}"
+        taxa = g["n_rej"] / g["n_rep"]
+        v[f"taxa_min_{ch}"] = pct(float(taxa.min()), 2)
+        v[f"taxa_max_{ch}"] = pct(float(taxa.max()), 2)
+        v[f"n_rej_total_{ch}"] = inteiro(int(g["n_rej"].sum()))
+        v[f"n_pontos_{ch}"] = inteiro(len(g))
+    return v
+
+
+def _pop_externa(pid: str):
+    return next((b_.pop for b_ in cenarios.validacao_externa() if b_.pop.id == pid), None)
+
+
 def variaveis_fronteira(pasta: Path) -> tuple[dict[str, str], dict[str, str], list[Path]]:
     """Chaves, tabelas e figuras de ``saidas/fronteira``; vazio se a pasta não existir."""
     v: dict[str, str] = {}
@@ -456,6 +542,13 @@ def variaveis_fronteira(pasta: Path) -> tuple[dict[str, str], dict[str, str], li
 
     acc_ret = total(pasta / "acuracias_retidos.csv", "acuracia_retidos")
     acc_ext = total(pasta / "acuracias_externas.csv", "acuracia_externa")
+    for acc, pref in ((acc_ret, "acc_ret"), (acc_ext, "acc_ext")):
+        if acc is None:
+            continue
+        for _, r in acc[acc["nivel"].isin(["combinacao", "alfa", "teste"])].iterrows():
+            chave = str(r["chave"]).replace(".", "")
+            v[f"{pref}_{chave}_estrita"] = pct(float(r["acuracia_estrita"]))
+            v[f"{pref}_{chave}_tolerante"] = pct(float(r["acuracia_tolerante"]))
     if acc_ret is not None:
         r = acc_ret[acc_ret["nivel"] == "teste"].set_index("chave")
         e = acc_ext[acc_ext["nivel"] == "teste"].set_index("chave") if acc_ext is not None else None
@@ -482,6 +575,36 @@ def variaveis_fronteira(pasta: Path) -> tuple[dict[str, str], dict[str, str], li
         dentro = d[d["dominio"] == "dentro"]
         erros = dentro[~dentro["acerto_tolerante"].astype(bool)]
         v["n_erros_externos"] = inteiro(len(erros))
+        if len(erros) == 1:
+            r = erros.iloc[0]
+            pop = _pop_externa(r["populacao"])
+            lim = bradley(float(r["alfa"]))
+            v["erro_ext_populacao"] = rotulo_populacao(pop) if pop else str(r["populacao"])
+            v["erro_ext_teste"] = _rot(r["teste"])
+            v["erro_ext_comb"] = par(int(r["n1"]), int(r["n2"]))
+            v["erro_ext_alfa"] = num(100 * r["alfa"], 0)
+            v["erro_ext_obs"] = pct(float(r["taxa_obs"]), 2)
+            v["erro_ext_lo"] = pct(float(r["ic99_lo"]), 2)
+            v["erro_ext_hi"] = pct(float(r["ic99_hi"]), 2)
+            v["erro_ext_prev"] = pct(float(r["taxa_prev"]), 2)
+            v["erro_ext_limite"] = pct(lim[1], 1)
+            v["erro_ext_dist_prev"] = num(100 * (lim[1] - r["taxa_prev"]), 2)
+            v["erro_ext_classe_obs"] = str(r["classe_obs"])
+            v["erro_ext_classe_prev"] = str(r["classe_prev"])
+        for r in d[d["populacao"] == "exponencial"].itertuples():
+            v[f"ext_exp_{r.teste}_{r.n1}x{r.n2}_a{_sufixo_alfa(r.alfa)}"] = pct(float(r.taxa_obs), 2)
+        fora = d[d["dominio"] == "extrapolacao"]
+        nomes = []
+        for pid, g in fora.groupby("populacao"):
+            pop = _pop_externa(pid)
+            chave = type(pop).__name__.lower() if pop else re.sub(r"\W+", "_", str(pid))
+            nomes.append(rotulo_populacao(pop) if pop else str(pid))
+            v[f"extrap_{chave}_n"] = inteiro(len(g))
+            v[f"extrap_{chave}_estrita"] = pct(float(g["acerto_estrito"].mean()))
+            v[f"extrap_{chave}_tolerante"] = pct(float(g["acerto_tolerante"].mean()))
+            v[f"extrap_{chave}_prev_extrema"] = inteiro(int(((g["taxa_prev"] < 1e-6)
+                                                            | (g["taxa_prev"] > 1 - 1e-6)).sum()))
+        v["extrap_populacoes"] = lista_pt(nomes)
         linhas = [[str(r.populacao), _rot(r.teste), par(int(r.n1), int(r.n2)), num(100 * r.alfa, 0),
                    num(100 * r.taxa_obs, 2), f"[{num(100 * r.ic99_lo, 2)}; {num(100 * r.ic99_hi, 2)}]",
                    num(100 * r.taxa_prev, 2), str(r.classe_obs), str(r.classe_prev)]
@@ -501,6 +624,36 @@ def variaveis_fronteira(pasta: Path) -> tuple[dict[str, str], dict[str, str], li
         v["n_ajustes_quase"] = inteiro(int((a["dispersao"] > fronteira.LIMITE_DISPERSAO).sum()))
         for dd in fronteira.GRAUS:
             v[f"n_ajustes_d{dd}"] = inteiro(int((a["df"] == dd).sum()))
+        if "robusto" in a.columns:
+            combs = sorted({(int(x), int(y)) for x, y in zip(a["n1"], a["n2"])})
+            for alfa in sorted(a["alfa"].unique(), reverse=True):
+                sx = _sufixo_alfa(alfa)
+                aa = a[np.isclose(a["alfa"], alfa)]
+                linhas = []
+                sempre = []
+                for t in fronteira.TESTES_ROTULOS:
+                    st = aa[aa["teste"] == t]
+                    if not len(st):
+                        continue
+                    lin = [_rot(t)]
+                    for n1, n2 in combs:
+                        r = st[(st["n1"] == n1) & (st["n2"] == n2)].iloc[0]
+                        ch = f"{t}_{n1}x{n2}_a{sx}"
+                        for col, nome in (("robusto", "rob"), ("liberal", "lib"),
+                                          ("conservador", "con")):
+                            v[f"frac_{nome}_{ch}"] = pct(float(r[col]))
+                        marca = ("l" if round(100 * r["liberal"], 1) > 0 else "") + ("c" if round(100 * r["conservador"], 1) > 0 else "")
+                        lin.append(pct(float(r["robusto"])) + (f" {marca}" if marca else ""))
+                    if (st["robusto"] >= 1.0).all():
+                        sempre.append(_rot(t))
+                    linhas.append(lin)
+                tab[f"fracoes_a{sx}"] = _md(["Teste"] + [par(*c) for c in combs], linhas)
+                v[f"testes_sempre_robustos_a{sx}"] = lista_pt(sempre) if sempre else "nenhum"
+                v[f"n_testes_sempre_robustos_a{sx}"] = inteiro(len(sempre))
+            deg = a[~a["convergiu"].astype(bool)]
+            if len(deg):
+                r = deg.iloc[0]
+                v["ajuste_degenerado"] = f"{_rot(r['teste'])} em {par(int(r['n1']), int(r['n2']))} a {num(100 * r['alfa'], 0)}%"
         if "borda_robusta" in a.columns:
             linhas = []
             for t in fronteira.TESTES_ROTULOS:
@@ -519,6 +672,15 @@ def variaveis_fronteira(pasta: Path) -> tuple[dict[str, str], dict[str, str], li
         s = pd.read_csv(se)
         v["sens_max_delta_taxa"] = num(100 * float(s["max_abs_delta_taxa"].max()), 2)
         v["sens_mediana_delta_taxa"] = num(100 * float(s["max_abs_delta_taxa"].median()), 2)
+        r = s.loc[s["max_abs_delta_taxa"].idxmax()]
+        v["sens_max_teste"] = _rot(r["teste"])
+        v["sens_max_comb"] = par(int(r["n1"]), int(r["n2"]))
+        v["sens_max_alfa"] = num(100 * r["alfa"], 0)
+        v["sens_n_nao_monotonos_treino"] = inteiro(int(s["n_nao_monotonos"].max()))
+        v["sens_n_ajustes_delta_menor_1pp"] = inteiro(int((s["max_abs_delta_taxa"] < 0.01).sum()))
+        v["sens_n_ajustes"] = inteiro(len(s))
+        if s["delta_acuracia_retidos"].notna().any():
+            v["sens_n_ajustes_acc_igual"] = inteiro(int((s["delta_acuracia_retidos"].abs() < 1e-12).sum()))
         dacc = s["delta_acuracia_retidos"].dropna()
         if len(dacc):
             v["sens_min_delta_acuracia"] = num(100 * float(dacc.min()), 1)
@@ -528,9 +690,7 @@ def variaveis_fronteira(pasta: Path) -> tuple[dict[str, str], dict[str, str], li
         arq = pasta / f"tabela_leitura_{n1}x{n2}_a{alfa:g}.md"
         if arq.exists():
             texto = arq.read_text(encoding="utf-8")
-            # os títulos "##" viram texto corrido no artigo: legenda vem do .qmd
-            texto = re.sub(r"^## (.*)$", r"**\1**", texto, flags=re.M)
-            tab[f"leitura_{n1}x{n2}_a{int(round(alfa * 100))}"] = texto
+            tab[f"leitura_{n1}x{n2}_a{_sufixo_alfa(alfa)}"] = tabela_leitura_artigo(texto)
     figs = sorted(pasta.glob("fig_fronteira_*.png"))
     return v, tab, figs
 
@@ -553,6 +713,8 @@ def gerar(saida: Path, raiz: Path = Path(".")) -> dict[str, str]:
     v_rep, tab = variaveis_reproducao(rep)
     v.update(v_rep)
     v.update(variaveis_grade(grade))
+    v.update(variaveis_resumo_k0(grade / "resumo_grade.parquet"))
+    v.update(variaveis_postos(5, 5))
     regiao = pd.read_csv(grade / "regiao_viavel.csv")
     tab["externas"] = tabela_externas(regiao)
     dom = [fronteira.dentro_do_dominio(p.assimetria, p.curtose, regiao)
