@@ -82,9 +82,12 @@ def lista_pt(itens: list[str]) -> str:
     return itens[0] if len(itens) == 1 else ", ".join(itens[:-1]) + " e " + itens[-1]
 
 
-def _md(cab: list[str], linhas: list[list[str]], alinhar: str | None = None) -> str:
+def _md(cab: list[str], linhas: list[list[str]], alinhar: str | None = None,
+        larguras: list[int] | None = None) -> str:
+    """Tabela pipe; ``larguras`` (em traços) fixa a largura relativa das colunas no PDF."""
     al = alinhar or ("l" + "r" * (len(cab) - 1))
-    sep = ["---:" if a == "r" else ":---" for a in al]
+    lg = larguras or [3] * len(cab)
+    sep = ["-" * w + ":" if a == "r" else ":" + "-" * w for a, w in zip(al, lg)]
     out = ["| " + " | ".join(cab) + " |", "|" + "|".join(sep) + "|"]
     out += ["| " + " | ".join(l) + " |" for l in linhas]
     return "\n".join(out) + "\n"
@@ -589,6 +592,8 @@ def variaveis_fronteira(pasta: Path) -> tuple[dict[str, str], dict[str, str], li
             v["erro_ext_prev"] = pct(float(r["taxa_prev"]), 2)
             v["erro_ext_limite"] = pct(lim[1], 1)
             v["erro_ext_dist_prev"] = num(100 * (lim[1] - r["taxa_prev"]), 2)
+            # diferença entre os valores como aparecem no texto (duas casas)
+            v["erro_ext_dist_ic"] = num(round(100 * r["ic99_lo"], 2) - round(100 * r["taxa_prev"], 2), 2)
             v["erro_ext_classe_obs"] = str(r["classe_obs"])
             v["erro_ext_classe_prev"] = str(r["classe_prev"])
         for r in d[d["populacao"] == "exponencial"].itertuples():
@@ -605,13 +610,15 @@ def variaveis_fronteira(pasta: Path) -> tuple[dict[str, str], dict[str, str], li
             v[f"extrap_{chave}_prev_extrema"] = inteiro(int(((g["taxa_prev"] < 1e-6)
                                                             | (g["taxa_prev"] > 1 - 1e-6)).sum()))
         v["extrap_populacoes"] = lista_pt(nomes)
-        linhas = [[str(r.populacao), _rot(r.teste), par(int(r.n1), int(r.n2)), num(100 * r.alfa, 0),
+        linhas = [[rotulo_populacao(_pop_externa(r.populacao)) if _pop_externa(r.populacao)
+                   else str(r.populacao), _rot(r.teste), par(int(r.n1), int(r.n2)), num(100 * r.alfa, 0),
                    num(100 * r.taxa_obs, 2), f"[{num(100 * r.ic99_lo, 2)}; {num(100 * r.ic99_hi, 2)}]",
                    num(100 * r.taxa_prev, 2), str(r.classe_obs), str(r.classe_prev)]
                   for r in erros.sort_values(["populacao", "teste", "n1", "n2", "alfa"]).itertuples()]
         tab["erros_externos"] = _md(
-            ["População", "Teste", "(n₁, n₂)", "α (%)", "Observada (%)", "IC 99% (%)",
-             "Prevista (%)", "Classe observada", "Classe prevista"], linhas, "lllrrrrll") \
+            ["População", "Teste", "(n₁, n₂)", "α (%)", "Obs. (%)", "IC 99% (%)",
+             "Prev. (%)", "Classe obs.", "Classe prev."], linhas, "lllrrrrll",
+            [16, 6, 8, 6, 7, 13, 7, 8, 8]) \
             if linhas else "Nenhum erro tolerante nas populações externas dentro do domínio.\n"
 
     aj = pasta / "ajustes.csv"
@@ -621,7 +628,14 @@ def variaveis_fronteira(pasta: Path) -> tuple[dict[str, str], dict[str, str], li
         v["n_ajustes_aviso"] = inteiro(int(((a["aviso"].astype("string").fillna("") != "")
                                             | ~a["convergiu"].astype(bool)).sum()))
         v["n_ajustes_nao_convergiu"] = inteiro(int((~a["convergiu"].astype(bool)).sum()))
-        v["n_ajustes_quase"] = inteiro(int((a["dispersao"] > fronteira.LIMITE_DISPERSAO).sum()))
+        n_quase = int((a["dispersao"] > fronteira.LIMITE_DISPERSAO).sum())
+        v["n_ajustes_quase"] = inteiro(n_quase)
+        lim_d = num(fronteira.LIMITE_DISPERSAO, 1)
+        v["frase_quase"] = (
+            f"nenhum ajuste teve dispersão de Pearson acima de {lim_d}, e a escala "
+            "quase-binomial não precisou ser acionada" if n_quase == 0 else
+            f"em {inteiro(n_quase)} {'ajuste' if n_quase == 1 else 'ajustes'} a dispersão "
+            f"de Pearson passou de {lim_d}, e a escala quase-binomial foi acionada")
         for dd in fronteira.GRAUS:
             v[f"n_ajustes_d{dd}"] = inteiro(int((a["df"] == dd).sum()))
         if "robusto" in a.columns:
@@ -650,22 +664,19 @@ def variaveis_fronteira(pasta: Path) -> tuple[dict[str, str], dict[str, str], li
                 tab[f"fracoes_a{sx}"] = _md(["Teste"] + [par(*c) for c in combs], linhas)
                 v[f"testes_sempre_robustos_a{sx}"] = lista_pt(sempre) if sempre else "nenhum"
                 v[f"n_testes_sempre_robustos_a{sx}"] = inteiro(len(sempre))
+            todos = [c for c in combs
+                     if (a[(a["n1"] == c[0]) & (a["n2"] == c[1])]["robusto"] >= 1.0).all()]
+            v["combs_todos_robustos"] = lista_pt([par(*c) for c in todos]) if todos else "nenhuma"
+            for t in fronteira.TESTES_ROTULOS:
+                for alfa in sorted(a["alfa"].unique()):
+                    st = a[(a["teste"] == t) & np.isclose(a["alfa"], alfa)]
+                    lib = [par(int(r.n1), int(r.n2)) for r in st.itertuples() if r.liberal >= 1.0]
+                    v[f"combs_liberal_total_{t}_a{_sufixo_alfa(alfa)}"] = (
+                        lista_pt(lib) if lib else "nenhuma")
             deg = a[~a["convergiu"].astype(bool)]
             if len(deg):
                 r = deg.iloc[0]
                 v["ajuste_degenerado"] = f"{_rot(r['teste'])} em {par(int(r['n1']), int(r['n2']))} a {num(100 * r['alfa'], 0)}%"
-        if "borda_robusta" in a.columns:
-            linhas = []
-            for t in fronteira.TESTES_ROTULOS:
-                s = a[a["teste"] == t]
-                if not len(s):
-                    continue
-                cont = s["borda_robusta"].value_counts()
-                linhas.append([_rot(t)] + [inteiro(int(cont.get(b, 0)))
-                                           for b in ("inferior", "superior", "ambas", "nenhuma")]
-                              + [pct(float(s["robusto"].mean()))])
-            tab["bordas"] = _md(["Teste", "Inferior", "Superior", "Ambas", "Nenhuma",
-                                 "Fração robusta média (%)"], linhas)
 
     se = pasta / "sensibilidade.csv"
     if se.exists():
@@ -680,6 +691,11 @@ def variaveis_fronteira(pasta: Path) -> tuple[dict[str, str], dict[str, str], li
         v["sens_n_ajustes_delta_menor_1pp"] = inteiro(int((s["max_abs_delta_taxa"] < 0.01).sum()))
         v["sens_n_ajustes"] = inteiro(len(s))
         if s["delta_acuracia_retidos"].notna().any():
+            r = s.loc[s["delta_acuracia_retidos"].idxmin()]
+            v["sens_min_acc_teste"] = _rot(r["teste"])
+            v["sens_min_acc_comb"] = par(int(r["n1"]), int(r["n2"]))
+            v["sens_min_acc_alfa"] = num(100 * r["alfa"], 0)
+            v["sens_min_acc_delta_taxa"] = num(100 * float(r["max_abs_delta_taxa"]), 2)
             v["sens_n_ajustes_acc_igual"] = inteiro(int((s["delta_acuracia_retidos"].abs() < 1e-12).sum()))
         dacc = s["delta_acuracia_retidos"].dropna()
         if len(dacc):

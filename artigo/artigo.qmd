@@ -23,10 +23,14 @@ abstract: |
   produto tensorial. As curvas em que a taxa prevista cruza os limites de Bradley são as
   fronteiras de robustez. O metamodelo acertou {{< var acuracia_retidos_estrita >}}% das
   classes em pontos retidos e {{< var acuracia_externa_estrita >}}% em populações de fora da
-  família de Fleishman, com um único erro tolerante, junto a uma fronteira. Com variâncias
-  iguais, a permutação foi robusta em todas as situações, e as correções de graus de
-  liberdade, os testes de Yuen e os testes de postos assintóticos falharam em amostras
-  pequenas, de modos que as fronteiras localizam.
+  família de Fleishman dentro do domínio da grade, com um único erro tolerante, junto a uma
+  fronteira; longe da grade ele falha (acurácia estrita de
+  {{< var extrap_lognormal_estrita >}}% na lognormal). A 5%, o *t* clássico, o bootstrap de
+  Manly, a permutação e o Wilcoxon–Mann–Whitney foram robustos em toda a região em todas as
+  combinações; as correções de graus de liberdade, os testes de Yuen e o Brunner–Munzel
+  falharam em amostras pequenas, de modos que as fronteiras localizam. Os resultados valem
+  para dois grupos com a mesma forma e a mesma variância, e nada dizem sobre
+  heterocedasticidade ou formas diferentes entre os grupos.
 keywords: [erro tipo I, critério de Bradley, sistema de Fleishman, simulação Monte Carlo, metamodelo]
 ---
 
@@ -470,9 +474,7 @@ acurácia tolerante só conta erro quando o intervalo de confiança de 99% da ta
 
 Dos {{< var n_ajustes_feitos >}} ajustes, {{< var n_ajustes_d3 >}} escolheram $d = 3$,
 {{< var n_ajustes_d4 >}} $d = 4$, {{< var n_ajustes_d5 >}} $d = 5$ e
-{{< var n_ajustes_d6 >}} $d = 6$; em {{< var n_ajustes_quase >}} deles a dispersão de Pearson
-passou de {{< var limite_dispersao >}}, de modo que a escala quase-binomial não precisou ser
-acionada. Só {{< var n_ajustes_aviso >}} ajuste terminou com aviso, o do
+{{< var n_ajustes_d6 >}} $d = 6$; {{< var frase_quase >}}. Só {{< var n_ajustes_aviso >}} ajuste terminou com aviso, o do
 {{< var ajuste_degenerado >}}, que não convergiu por separação perfeita. Ele não é uma falha
 do metamodelo, e sim um resultado sobre o teste, discutido na @sec-postos.
 
@@ -500,8 +502,9 @@ combinações. Para o *t* clássico, as taxas observadas a 5% vão de
 a assimetria e a curtose da população, sozinhas, não o tiram da faixa de Bradley.
 
 O segundo é que a fronteira cruzada depende do balanceamento. Com amostras pequenas e
-iguais, os testes que se afastam do nominal o fazem pelo lado conservador
-(@fig-fronteira-5x5): o *t* com gl mínimo é conservador em
+iguais, os testes que se afastam do nominal o fazem, com uma exceção, pelo lado conservador
+(@fig-fronteira-5x5). A exceção é o Brunner–Munzel, liberal em toda a região em $(5, 5)$,
+por uma razão que nada tem a ver com a forma (@sec-postos). Entre os demais, o *t* com gl mínimo é conservador em
 {{< var frac_con_t_min_5x5_a5 >}}% da região em $(5, 5)$, o bootstrap-*t* de Yuen em
 {{< var frac_con_yuen_boot_5x5_a5 >}}% e o *t* de Welch em
 {{< var frac_con_t_satt_5x5_a5 >}}%, este último nas curtoses altas. Com amostras desiguais a
@@ -521,7 +524,8 @@ o *t* com gl mínimo, que só o é a partir de $(20, 20)$; em $(60, 60)$ isso va
 níveis (@fig-fronteira-60x60). A 1% o critério é mais exigente, e só a
 {{< var testes_sempre_robustos_a1 >}} é robusta em toda a região em todas as combinações.
 O próprio *t* clássico deixa de sê-lo: é conservador em
-{{< var frac_con_t_clas_5x5_a1 >}}% da região em $(5, 5)$ e liberal em
+{{< var frac_con_t_clas_5x5_a1 >}}% da região em $(5, 5)$ e em
+{{< var frac_con_t_clas_10x10_a1 >}}% em $(10, 10)$, e liberal em
 {{< var frac_lib_t_clas_5x60_a1 >}}% em $(5, 60)$, onde a sua taxa observada vai de
 {{< var taxa_min_t_clas_5x60_a1 >}}% a {{< var taxa_max_t_clas_5x60_a1 >}}%.
 
@@ -583,8 +587,9 @@ teste é robusto no ponto, segundo o metamodelo, e "·" quando não é. As sigla
 : Tabela de leitura para $(n_1, n_2) = (60, 60)$ e $\alpha = 5\%$, no mesmo formato da @tbl-leitura-5x5. {#tbl-leitura-60x60}
 
 Em $(5, 5)$, o *t* clássico, o bootstrap de Manly e a permutação são robustos em todos os
-pontos e têm poder praticamente igual entre si e maior que o dos testes de Yuen e de
-Wilcoxon–Mann–Whitney. Em $(60, 60)$ todos os testes são robustos, e a diferença entre eles
+pontos e têm poder praticamente igual entre si e, na maior parte deles, maior que o dos
+testes de Yuen e de Wilcoxon–Mann–Whitney; só nas curtoses mais altas o teste de Yuen se
+aproxima deles. Em $(60, 60)$ todos os testes são robustos, e a diferença entre eles
 passa a ser só de poder: com caudas pesadas, os testes baseados em médias aparadas e em
 postos ganham dos testes baseados em médias.
 
@@ -612,10 +617,15 @@ o teste de {{< var erro_ext_teste >}} em {{< var erro_ext_comb >}}, a
 {{< var erro_ext_obs >}}%, com IC de 99% [{{< var erro_ext_lo >}}%; {{< var erro_ext_hi >}}%],
 inteiro acima do limite liberal de {{< var erro_ext_limite >}}%; o metamodelo previu
 {{< var erro_ext_prev >}}%, {{< var erro_ext_dist_prev >}} ponto percentual abaixo desse
-limite. O erro, portanto, é de posição da fronteira, não de forma: o ponto está junto à curva
+limite e {{< var erro_ext_dist_ic >}} ponto percentual abaixo do extremo inferior do intervalo
+(@tbl-erros-externos). O erro, portanto, é de posição da fronteira, não de forma: o ponto está junto à curva
 $1{,}5\alpha$ do teste de Yuen em $(5, 60)$ (@fig-fronteira-5x60), e o metamodelo o coloca do
 lado errado por pouco. Como é um só erro, não há sinal de que uma família inteira escape de
 $(\gamma_1, \gamma_2)$.
+
+{{< include tabelas/erros_externos.md >}}
+
+: Erros tolerantes da validação externa dentro do domínio: a classe prevista difere da classe em que está todo o IC de 99% da taxa observada. {#tbl-erros-externos}
 
 As duas populações fora do domínio, {{< var extrap_populacoes >}}, mostram o que acontece
 quando se extrapola. A beta, logo abaixo da borda inferior da grade, teve acurácia estrita de
@@ -628,17 +638,23 @@ deve ser usado.
 ## Sensibilidade aos pontos não monótonos
 
 Dos {{< var n_nao_monotonos >}} pontos não monótonos, {{< var sens_n_nao_monotonos_treino >}}
-estão no treino. Reajustando os {{< var sens_n_ajustes >}} modelos sem eles, a maior
-diferença absoluta na taxa prevista sobre a malha foi de {{< var sens_max_delta_taxa >}}
-pontos percentuais, no {{< var sens_max_teste >}} em {{< var sens_max_comb >}} a
-{{< var sens_max_alfa >}}%; a mediana entre os ajustes foi de
+estão no treino. Reajustamos os {{< var sens_n_ajustes >}} modelos sem eles e medimos duas
+coisas. A primeira é a maior diferença absoluta na taxa prevista sobre a malha. Ela chegou a
+{{< var sens_max_delta_taxa >}} pontos percentuais, no {{< var sens_max_teste >}} em
+{{< var sens_max_comb >}} a {{< var sens_max_alfa >}}%, mas a mediana entre os ajustes foi de
 {{< var sens_mediana_delta_taxa >}} ponto percentual, e em
-{{< var sens_n_ajustes_delta_menor_1pp >}} ajustes a diferença ficou abaixo de um ponto. Nos pontos retidos, a acurácia estrita não
-mudou em {{< var sens_n_ajustes_acc_igual >}} ajustes; nos demais, a variação foi de
+{{< var sens_n_ajustes_delta_menor_1pp >}} ajustes ficou abaixo de um ponto. As diferenças
+maiores nessa medida aparecem nas combinações desiguais, onde as fronteiras passam perto da
+borda inferior viável, que é onde estão os pontos não monótonos.
+
+A segunda é a variação da acurácia estrita nos pontos retidos. Ela foi nula em
+{{< var sens_n_ajustes_acc_igual >}} ajustes; nos demais, foi de
 {{< var sens_min_delta_acuracia >}} a {{< var sens_max_delta_acuracia >}} pontos percentuais.
-As diferenças maiores aparecem nas combinações desiguais, onde as fronteiras passam perto da
-borda inferior, que é onde estão os pontos não monótonos; no restante da região, incluí-los
-ou não é indiferente.
+A maior queda é a do {{< var sens_min_acc_teste >}} em {{< var sens_min_acc_comb >}} a
+{{< var sens_min_acc_alfa >}}%, um ajuste em que a taxa prevista mudou só
+{{< var sens_min_acc_delta_taxa >}} ponto percentual: como as taxas desse teste ficam coladas
+ao limite liberal, um deslocamento mínimo da fronteira basta para trocar a classe de vários
+pontos retidos. Fora desses casos, incluir ou não os pontos não monótonos é indiferente.
 
 # Discussão e limitações {#sec-discussao}
 
@@ -698,12 +714,23 @@ erro tipo I e uma regra de decisão.
 
 A regra acerta {{< var acuracia_retidos_estrita >}}% das classes em pontos da grade nunca
 usados no ajuste e {{< var acuracia_externa_estrita >}}% em populações de fora da família de
-Fleishman, com um único erro tolerante, junto a uma fronteira. Dentro do domínio, a
-assimetria e a curtose bastam para prever a robustez. Na prática, com variâncias iguais, a
-permutação controlou o erro tipo I em todas as situações estudadas, e o *t* clássico e o
-bootstrap de Manly a 5%; as correções de graus de liberdade e os testes de Yuen só são
-seguros com amostras de tamanho moderado e equilibrado, e os testes de postos assintóticos
-devem ser evitados com amostras tão pequenas quanto $(5, 5)$.
+Fleishman dentro do domínio da grade, com um único erro tolerante, junto a uma fronteira.
+Dentro do domínio, a assimetria e a curtose bastam para prever a robustez; fora dele, não:
+na lognormal, muito além da grade, a acurácia estrita foi de
+{{< var extrap_lognormal_estrita >}}%, e mesmo na beta, logo abaixo da borda, de
+{{< var extrap_beta_estrita >}}%.
+
+Na prática, para dois grupos com a mesma forma e a mesma variância, a 5% foram robustos em
+toda a região, em todas as combinações, os testes {{< var testes_sempre_robustos_a5 >}}; a 1%, só a
+{{< var testes_sempre_robustos_a1 >}}. O Brunner–Munzel com a aproximação *t* foi liberal em
+toda a região em {{< var combs_liberal_total_bm_a5 >}} a 5% e em
+{{< var combs_liberal_total_bm_a1 >}} a 1%, e em $(5, 60)$ a 5% ainda o foi em
+{{< var frac_lib_bm_5x60_a5 >}}% da região; com amostras pequenas, não deve ser usado nessa
+forma. As correções de graus de liberdade e os testes de Yuen dependem do tamanho amostral e
+do nível: a 1%, mesmo em $(20, 20)$, o *t* com gl mínimo é robusto em só
+{{< var frac_rob_t_min_20x20_a1 >}}% da região. Só em {{< var combs_todos_robustos >}} todos os
+testes foram robustos em toda a região nos dois níveis. Essas conclusões não se estendem a
+variâncias diferentes nem a formas diferentes entre os grupos, que ficaram fora do desenho.
 
 # Disponibilidade {#sec-disponibilidade}
 

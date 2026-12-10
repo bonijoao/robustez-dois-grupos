@@ -74,6 +74,6 @@ def test_artigo_dados_le_fronteira(tmp_path):
     for k in ("acuracia_retidos_tolerante", "acuracia_externa_estrita", "n_ajustes_feitos",
               "sens_max_delta_taxa", "grade_n_blocos_simulados", "validacao_n_rep_simulado"):
         assert k in v, k
-    for nome in ("acuracia_testes", "erros_externos", "bordas", "leitura_5x5_a5"):
+    for nome in ("acuracia_testes", "erros_externos", "fracoes_a5", "leitura_5x5_a5"):
         assert (saida / "tabelas" / f"{nome}.md").exists(), nome
     assert list((saida / "figuras").glob("fig_fronteira_*.png"))
