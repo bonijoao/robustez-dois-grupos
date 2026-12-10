@@ -50,7 +50,7 @@ def test_leiame_gerado_pela_cli(tmp_path):
     txt = (tmp_path / "LEIAME.md").read_text(encoding="utf-8")
     assert "abc123" in txt and "Proveniência" in txt and "Validação externa (população" in txt
     assert "3,17 (exato)" in txt  # 3,1746 -> "3,17"
-    assert txt.count("| (5, 5) |") == 6
+    assert txt.count("| (5, 5) |") == 6 and "4,76 (discreto)" in txt and "Nota:" in txt
 
 
 def test_resumir_pasta_sem_metadados_nomeia_o_arquivo(tmp_path):
@@ -61,3 +61,9 @@ def test_resumir_pasta_sem_metadados_nomeia_o_arquivo(tmp_path):
                    tmp_path / "bloco_x.parquet")  # sem metadados
     with pytest.raises(ValueError, match="bloco_x.parquet"):
         analise.resumir_pasta(tmp_path)
+
+
+def test_tamanho_discreto_perm_5_5_e_12_sobre_252():
+    assert leiame.tamanho_discreto_perm(5, 5) == pytest.approx(100 * 12 / 252)
+    assert f"{leiame.tamanho_discreto_perm(5, 5):.2f}" == "4.76"
+    assert leiame.tamanho_discreto_perm(20, 20) is None

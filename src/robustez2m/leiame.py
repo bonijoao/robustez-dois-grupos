@@ -31,6 +31,20 @@ def tamanho_exato_wmw(n1: int, n2: int, alfa: float = 0.05,
     return 100.0 * float(np.mean(testes.p_wmw(A, B) <= alfa))
 
 
+def tamanho_discreto_perm(n1: int, n2: int, alfa: float = 0.05,
+                          limite: int = LIMITE_ENUMERACAO) -> float | None:
+    """Maior tamanho (%) atingível pelo teste de permutação exato bilateral da diferença de médias.
+
+    É o maior m / C(N, n1) <= alfa, com m par (a alocação complementar dá o mesmo |diferença|).
+    Devolve ``None`` se C(N, n1) > ``limite``.
+    """
+    c = comb(n1 + n2, n1)
+    if c > limite:
+        return None
+    m = 2 * int(np.floor(alfa * c / 2 + 1e-12))
+    return 100.0 * m / c
+
+
 def _fmt(v: float) -> str:
     return f"{v:.2f}".replace(".", ",")
 
@@ -47,11 +61,12 @@ def linhas_ponto_normal(df: pd.DataFrame, rotulo: str = "") -> list[str]:
     for _, r in n.iterrows():
         lo, hi = ic_clopper_pearson(int(r.n_rej), int(r.n_rep))
         ex = tamanho_exato_wmw(int(r.n1), int(r.n2)) if r.teste == "wmw" else None
+        di = tamanho_discreto_perm(int(r.n1), int(r.n2)) if r.teste == "perm" else None
         if r.teste == "wmw" and ex is None:
             ref, ok = "—", "—"
         else:
-            refv = 5.0 if ex is None else ex
-            ref = _fmt(refv) + ("" if ex is None else " (exato)")
+            refv = ex if ex is not None else (di if di is not None else 5.0)
+            ref = _fmt(refv) + (" (exato)" if ex is not None else " (discreto)" if di is not None else "")
             ok = "sim" if lo * 100 <= refv <= hi * 100 else "não"
         ic = f"{_fmt(100 * lo)} a {_fmt(100 * hi)}"
         out.append(f"| {rotulo}({int(r.n1)}, {int(r.n2)}) | {r.teste} | "
@@ -89,6 +104,10 @@ def gerar(pasta: Path) -> str:
     n_pontos = g[["g1", "g2"]].drop_duplicates().shape[0]
     grade = linhas_ponto_normal(g[(g.g1 == 0) & (g.g2 == 0)])
     val = linhas_ponto_normal(v[v.dist == "normal"])
+    pm = g[(g.k == 0) & (g.alfa == 0.05) & (g.teste == "perm") & (g.n1 == 5) & (g.n2 == 5)]
+    nota = (f"Nota: o p-valor de Monte Carlo (1+#)/(B+1) fica ligeiramente abaixo desse teto. "
+            f"A média da taxa do perm em (5, 5) sobre os {len(pm)} pontos da grade é "
+            f"{_fmt(pm.taxa.mean())}%.")
     return f"""# Grade de Fleishman e validação externa: saídas
 
 Gerado por `leiame-grade --saida saidas/grade` (módulo `robustez2m.leiame`). Não editar à mão.
@@ -104,7 +123,7 @@ Gerado por `leiame-grade --saida saidas/grade` (módulo `robustez2m.leiame`). N�
 
 ## Conferência no ponto normal (γ₁ = γ₂ = 0, k = 0, α = 5%)
 
-Taxa simulada contra o tamanho de referência, com IC de Clopper–Pearson de 99%. Para o t clássico e a permutação a referência é o nominal (5%). O WMW assintótico com correção de continuidade é livre de distribuição e conservador em amostras pequenas; sua referência é o tamanho exato, obtido por enumeração de todas as alocações de postos quando há no máximo {LIMITE_ENUMERACAO // 1000} mil (— nas demais).
+Taxa simulada contra o tamanho de referência, com IC de Clopper–Pearson de 99%. Para o t clássico a referência é o nominal (5%). Para a permutação é o maior tamanho atingível pelo teste exato bilateral (m/C(N, n₁) ≤ 5%, com m par), quando C(N, n₁) ≤ 200 mil (discreto), e o nominal nas demais. O WMW assintótico com correção de continuidade é livre de distribuição e conservador em amostras pequenas; sua referência é o tamanho exato, obtido por enumeração de todas as alocações de postos quando há no máximo {LIMITE_ENUMERACAO // 1000} mil (— nas demais).
 
 ### Grade (população de Fleishman com γ₁ = γ₂ = 0)
 
@@ -114,7 +133,9 @@ Taxa simulada contra o tamanho de referência, com IC de Clopper–Pearson de 99
 ### Validação externa (população `Normal()`)
 
 {_CAB}
-""" + "\n".join(val) + """
+""" + "\n".join(val) + f"""
+
+{nota}
 
 ## Como regenerar
 

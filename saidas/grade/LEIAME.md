@@ -20,22 +20,22 @@ Gerado por `leiame-grade --saida saidas/grade` (módulo `robustez2m.leiame`). N�
 
 ## Conferência no ponto normal (γ₁ = γ₂ = 0, k = 0, α = 5%)
 
-Taxa simulada contra o tamanho de referência, com IC de Clopper–Pearson de 99%. Para o t clássico e a permutação a referência é o nominal (5%). O WMW assintótico com correção de continuidade é livre de distribuição e conservador em amostras pequenas; sua referência é o tamanho exato, obtido por enumeração de todas as alocações de postos quando há no máximo 200 mil (— nas demais).
+Taxa simulada contra o tamanho de referência, com IC de Clopper–Pearson de 99%. Para o t clássico a referência é o nominal (5%). Para a permutação é o maior tamanho atingível pelo teste exato bilateral (m/C(N, n₁) ≤ 5%, com m par), quando C(N, n₁) ≤ 200 mil (discreto), e o nominal nas demais. O WMW assintótico com correção de continuidade é livre de distribuição e conservador em amostras pequenas; sua referência é o tamanho exato, obtido por enumeração de todas as alocações de postos quando há no máximo 200 mil (— nas demais).
 
 ### Grade (população de Fleishman com γ₁ = γ₂ = 0)
 
 | (n₁, n₂) | teste | simulado (%) | IC 99% (%) | referência (%) | dentro |
 |---|---|---|---|---|---|
-| (5, 5) | perm | 4,79 | 4,26 a 5,37 | 5,00 | sim |
+| (5, 5) | perm | 4,79 | 4,26 a 5,37 | 4,76 (discreto) | sim |
 | (5, 5) | t_clas | 5,15 | 4,60 a 5,75 | 5,00 | sim |
 | (5, 5) | wmw | 3,37 | 2,92 a 3,86 | 3,17 (exato) | sim |
-| (5, 20) | perm | 4,95 | 4,41 a 5,54 | 5,00 | sim |
+| (5, 20) | perm | 4,95 | 4,41 a 5,54 | 5,00 (discreto) | sim |
 | (5, 20) | t_clas | 4,89 | 4,35 a 5,47 | 5,00 | sim |
 | (5, 20) | wmw | 4,16 | 3,66 a 4,70 | 4,23 (exato) | sim |
 | (5, 60) | perm | 5,11 | 4,56 a 5,70 | 5,00 | sim |
 | (5, 60) | t_clas | 5,06 | 4,51 a 5,65 | 5,00 | sim |
 | (5, 60) | wmw | 4,60 | 4,08 a 5,17 | — | — |
-| (10, 10) | perm | 5,11 | 4,56 a 5,70 | 5,00 | sim |
+| (10, 10) | perm | 5,11 | 4,56 a 5,70 | 5,00 (discreto) | sim |
 | (10, 10) | t_clas | 5,17 | 4,62 a 5,77 | 5,00 | sim |
 | (10, 10) | wmw | 4,45 | 3,94 a 5,01 | 4,33 (exato) | sim |
 | (20, 20) | perm | 5,07 | 4,52 a 5,66 | 5,00 | sim |
@@ -49,16 +49,16 @@ Taxa simulada contra o tamanho de referência, com IC de Clopper–Pearson de 99
 
 | (n₁, n₂) | teste | simulado (%) | IC 99% (%) | referência (%) | dentro |
 |---|---|---|---|---|---|
-| (5, 5) | perm | 4,10 | 3,61 a 4,64 | 5,00 | não |
+| (5, 5) | perm | 4,10 | 3,61 a 4,64 | 4,76 (discreto) | não |
 | (5, 5) | t_clas | 4,57 | 4,05 a 5,13 | 5,00 | sim |
 | (5, 5) | wmw | 2,91 | 2,49 a 3,37 | 3,17 (exato) | sim |
-| (5, 20) | perm | 5,05 | 4,50 a 5,64 | 5,00 | sim |
+| (5, 20) | perm | 5,05 | 4,50 a 5,64 | 5,00 (discreto) | sim |
 | (5, 20) | t_clas | 5,15 | 4,60 a 5,75 | 5,00 | sim |
 | (5, 20) | wmw | 4,25 | 3,75 a 4,80 | 4,23 (exato) | sim |
 | (5, 60) | perm | 4,74 | 4,21 a 5,31 | 5,00 | sim |
 | (5, 60) | t_clas | 4,66 | 4,13 a 5,23 | 5,00 | sim |
 | (5, 60) | wmw | 4,26 | 3,76 a 4,81 | — | — |
-| (10, 10) | perm | 4,98 | 4,44 a 5,57 | 5,00 | sim |
+| (10, 10) | perm | 4,98 | 4,44 a 5,57 | 5,00 (discreto) | sim |
 | (10, 10) | t_clas | 4,96 | 4,42 a 5,55 | 5,00 | sim |
 | (10, 10) | wmw | 4,09 | 3,60 a 4,63 | 4,33 (exato) | sim |
 | (20, 20) | perm | 5,06 | 4,51 a 5,65 | 5,00 | sim |
@@ -67,6 +67,8 @@ Taxa simulada contra o tamanho de referência, com IC de Clopper–Pearson de 99
 | (60, 60) | perm | 4,95 | 4,41 a 5,54 | 5,00 | sim |
 | (60, 60) | t_clas | 4,94 | 4,40 a 5,53 | 5,00 | sim |
 | (60, 60) | wmw | 4,96 | 4,42 a 5,55 | — | — |
+
+Nota: o p-valor de Monte Carlo (1+#)/(B+1) fica ligeiramente abaixo desse teto. A média da taxa do perm em (5, 5) sobre os 427 pontos da grade é 4,60%.
 
 ## Como regenerar
 
