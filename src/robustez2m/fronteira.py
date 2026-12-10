@@ -532,7 +532,8 @@ def sensibilidade_nao_monotonas(
 # Regra de decisão, tabelas de leitura, figuras e execução completa
 # ---------------------------------------------------------------------------
 
-PASSO_FIG = (0.02, 0.1)  # malha mais grossa (g1, g2) usada nas figuras e nas frações de classe
+PASSO_FIG = (0.02, 0.1)
+NIVEIS_BANDA = (0.025, 0.975)  # contornos de P(robusto) que delimitam a banda nas figuras  # malha mais grossa (g1, g2) usada nas figuras e nas frações de classe
 COR_CLASSES = {"conservador": "#6baed6", "robusto": "#a1d99b", "liberal": "#fd8d3c"}
 GAMA1_TAB = (0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0)
 GAMA2_TAB = (0.0, 2.0, 5.0, 10.0, 20.0)
@@ -656,7 +657,7 @@ def _painel(ax, aj: Ajuste, malha, banda, curv, ext: pd.DataFrame, alfa: float, 
             ax.plot(linha[:, 0], linha[:, 1], estilo, color="k", lw=0.9)
     _, _, pz, _, _ = _grade_regular(malha, banda["p_robusto"].to_numpy())
     pz = np.ma.masked_invalid(pz).T
-    for nivel in (0.025, 0.975):
+    for nivel in NIVEIS_BANDA:
         if pz.min() < nivel < pz.max():
             ax.contour(xs, ys, pz, levels=[nivel], colors="0.25", linewidths=0.7, linestyles=":")
     if len(ext):

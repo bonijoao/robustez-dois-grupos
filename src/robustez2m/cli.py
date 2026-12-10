@@ -62,7 +62,17 @@ def main(argv=None) -> None:
     fr.add_argument("--saida", type=Path, default=Path("saidas/fronteira"))
     fr.add_argument("--processos", type=int, default=2)
     fr.add_argument("--n-boot", type=int, default=500, help="sorteios da banda bootstrap")
+    ad = sub.add_parser("artigo-dados", help="variáveis, tabelas e figuras do artigo")
+    ad.add_argument("--saida", type=Path, default=Path("artigo"))
+    ad.add_argument("--raiz", type=Path, default=Path("."),
+                    help="raiz do repositório (onde está saidas/)")
     a = ap.parse_args(argv)
+    if a.comando == "artigo-dados":
+        from . import artigo
+
+        v = artigo.gerar(a.saida, a.raiz)
+        print(f"{len(v)} variáveis em {a.saida / '_variables.yml'}", flush=True)
+        return
     if a.comando == "fronteira":
         from . import fronteira
 

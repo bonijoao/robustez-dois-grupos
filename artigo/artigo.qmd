@@ -1,0 +1,485 @@
+---
+title: "Fronteiras de robustez do teste de igualdade de duas médias sob não normalidade"
+subtitle: "Reprodução de Silva e Ferreira (2002) e um metamodelo em assimetria e curtose"
+author:
+  - name: João Paulo Bonifácio
+    affiliation: Universidade Federal de Lavras
+  - name: uaipedro
+    affiliation: Universidade Federal de Lavras
+date: last-modified
+date-format: "D [de] MMMM [de] YYYY"
+abstract: |
+  Resumo a ser redigido quando os resultados da grade estiverem disponíveis.
+keywords: [erro tipo I, critério de Bradley, sistema de Fleishman, simulação Monte Carlo, metamodelo]
+---
+
+# Introdução {#sec-intro}
+
+Comparar as médias de dois grupos independentes é uma das operações mais frequentes da
+análise de dados experimentais, e o teste *t* de Student é a ferramenta padrão para isso.
+A sua validade depende de normalidade e de homogeneidade de variâncias, pressupostos que
+raramente se podem verificar com as amostras pequenas da prática. A literatura respondeu de
+duas formas: com correções do teste *t* — os graus de liberdade aproximados de
+@satterthwaite1946 e @welch1947, ou a regra conservadora de usar o menor dos dois graus de
+liberdade — e com alternativas que dispensam a forma da distribuição, como os testes de
+reamostragem [@manly2007], os testes baseados em médias aparadas [@yuen1974] e os testes de
+postos [@mann1947; @brunner2000].
+
+@silva2002robustez compararam por simulação Monte Carlo três dessas alternativas — o *t* com
+graus de liberdade de Satterthwaite, o *t* com graus de liberdade mínimos e o bootstrap de
+@manly2007 — em quatro populações (normal, exponencial, lognormal e Weibull). A conclusão,
+de que só o bootstrap controlou o erro tipo I sob não normalidade, é útil, mas fica presa às
+quatro distribuições escolhidas: quem analisa dados que não se parecem com nenhuma delas não
+sabe o que concluir.
+
+Este trabalho tem dois objetivos. O primeiro é reproduzir fielmente o experimento de
+@silva2002robustez, documentando cada ambiguidade do protocolo publicado e o que ela implica.
+O segundo parte de uma observação feita durante a reprodução: como todos os testes
+considerados são equivariantes a locação e escala, e como o deslocamento entre as médias é
+medido em erros-padrão, as taxas de erro tipo I e o poder dependem da população apenas pela
+sua *forma*. Isso autoriza substituir as distribuições nomeadas por uma grade contínua no
+plano (assimetria $\gamma_1$, curtose em excesso $\gamma_2$), gerada pelo sistema de
+potências de @fleishman1978, e localizar nesse plano, para cada teste e cada tamanho
+amostral, a *fronteira de robustez*: a curva em que a taxa de erro tipo I deixa a faixa
+liberal de @bradley1978. O produto final é uma regra de decisão: dado $(\hat\gamma_1,
+\hat\gamma_2)$ estimado dos próprios dados, $(n_1, n_2)$ e $\alpha$, quais dos
+{{< var n_testes >}} testes controlam o erro tipo I. A regra é validada fora da amostra, em
+pontos da grade nunca usados no ajuste e em distribuições que não pertencem à família de
+Fleishman.
+
+A @sec-reproducao descreve o experimento original, a reprodução e os cinco achados que ela
+produziu. A @sec-forma explica por que a forma basta e corrige um argumento de simetria que
+havíamos formulado com força excessiva. A @sec-metodos descreve os testes, a grade, o
+metamodelo e a validação. As Seções [-@sec-resultados], [-@sec-discussao] e [-@sec-conclusao] trazem os
+resultados da grade, a discussão e a conclusão, e a @sec-disponibilidade indica como
+regenerar cada número deste texto.
+
+# O experimento de Silva e Ferreira (2002) e a reprodução {#sec-reproducao}
+
+## Protocolo
+
+@silva2002robustez geraram duas populações de mesma forma pelo método da transformação
+integral de probabilidade, com média geral arbitrária igual a {{< var media_pop >}} e
+parâmetros fixados para um coeficiente de variação de {{< var cv_pop >}}%. Sob a hipótese
+nula, as duas populações são idênticas; sob a alternativa, a segunda é deslocada de $k$
+erros-padrão do contraste, $k\sqrt{\sigma^2/n_1 + \sigma^2/n_2}$. Em cada situação foram
+sorteadas {{< var n_rep_reproducao >}} amostras, e as taxas de rejeição foram computadas a
+5% e a 1% para três testes bilaterais, rotulados nas tabelas do artigo como t(Satt),
+t(Glmin) e t(Boot). O primeiro usa os graus de liberdade de @satterthwaite1946; o segundo,
+$\nu = \min(n_1 - 1, n_2 - 1)$; o terceiro é o bootstrap de @manly2007, que reamostra os
+resíduos agrupados dos dois grupos e compara a estatística *t* observada com a sua
+distribuição bootstrap. A Tabela 1 do artigo traz as taxas de erro tipo I ($k = 0$), a
+Tabela 2 o poder em $k = 1$ e $k = 4$, e as Figuras 1 e 2 as curvas de poder para
+$n_1 = 5$ e $n_2 = 60$.
+
+Na reprodução seguimos o mesmo desenho: as quatro populações padronizadas para média
+{{< var media_pop >}} e desvio-padrão {{< var desvio_pop >}}, $k$ de {{< var k_min >}} a
+{{< var k_max >}}, {{< var n_rep_reproducao >}} repetições por situação e
+{{< var B_reproducao >}} reamostras no bootstrap, nas {{< var n_combinacoes >}} combinações
+amostrais {{< var lista_combinacoes >}}. Isso dá {{< var n_blocos_reproducao >}} blocos de
+simulação (população $\times$ combinação), e em cada bloco as mesmas amostras alimentam
+todos os testes e todos os valores de $k$, o que torna as comparações pareadas.
+
+## Critério de concordância
+
+Julgamos cada célula pela posição da taxa simulada em relação ao intervalo de confiança
+exato de 99% [@clopper1934] centrado no valor publicado, o mesmo tipo de intervalo que
+@silva2002robustez usaram, a partir de @leemis1996, para julgar as taxas contra o nível
+nominal. Para o nível nominal de 5% esse intervalo é
+[{{< var ic99_nominal_lo_5 >}}%; {{< var ic99_nominal_hi_5 >}}%] e, para 1%,
+[{{< var ic99_nominal_lo_1 >}}%; {{< var ic99_nominal_hi_1 >}}%], o que reproduz os
+intervalos do artigo a menos do arredondamento.
+
+Há uma armadilha nesse critério. O valor publicado é ele próprio uma estimativa Monte Carlo;
+mesmo que as taxas verdadeiras do artigo e da reprodução fossem idênticas, a diferença entre
+as duas estimativas teria desvio-padrão $\sqrt{2}$ vezes o de cada uma, e só cairiam dentro
+do intervalo as células com $|Z| < {}$ {{< var z_99 >}}$/\sqrt{2}$: cerca de
+{{< var pct_concorda_esperada >}}% delas, ou {{< var n_concorda_esperada >}} das
+{{< var n_celulas_total >}} células publicadas. Esse é o teto de uma reprodução perfeita, e é
+contra ele, e não contra 100%, que as contagens abaixo devem ser lidas.
+
+Na reprodução, {{< var n_concorda_total >}} das {{< var n_celulas_total >}} células
+({{< var pct_concorda_total >}}%) caíram dentro do intervalo: {{< var pct_concorda_t1 >}}%
+na Tabela 1 e {{< var pct_concorda_t2 >}}% na Tabela 2 (@tbl-concordancia). A distância até o
+teto não é ruído: ela se concentra em células específicas, e cada concentração tem uma
+explicação, que são os achados a seguir.
+
+{{< include tabelas/concordancia.md >}}
+
+: Concordância da reprodução com as tabelas publicadas: células com a taxa simulada dentro do IC de 99% do valor publicado e raiz do erro quadrático médio (REQM) da diferença simulado menos publicado, em pontos percentuais. A lognormal usa o $\beta$ estimado no Achado 3. {#tbl-concordancia}
+
+As curvas de poder para $n_1 = 5$ e $n_2 = 60$, nas condições das Figuras 1 e 2 do artigo,
+estão na @fig-reproducao-1 e na @fig-reproducao-2. Como o par $(5, 60)$ não consta das
+tabelas publicadas, essas figuras mostram só os valores simulados.
+
+![Taxa de rejeição (%) em função do deslocamento $k$, em erros-padrão, para $n_1 = 5$, $n_2 = 60$ e $\alpha = 5\%$: um painel por teste, uma curva por distribuição (formato da Figura 1 de Silva e Ferreira, 2002). A linha tracejada marca o nível nominal.](figuras/figura1.png){#fig-reproducao-1 width=100%}
+
+![Mesmas condições da @fig-reproducao-1, com um painel por distribuição (normal e lognormal) e uma curva por teste (formato da Figura 2 de Silva e Ferreira, 2002).](figuras/figura2.png){#fig-reproducao-2 width=80%}
+
+## Achado 1: as combinações amostrais não fecham
+
+O texto do artigo lista {{< var n_comb_texto_artigo >}} combinações,
+{{< var comb_texto_artigo >}}, e conclui que foram simuladas {{< var n_comb_declarado_artigo >}}. A Tabela 1
+publicada traz {{< var n_comb_tabela_artigo >}} combinações, mas um conjunto diferente:
+{{< var comb_tabela_artigo >}}. Entra {{< var comb_so_tabela >}}, que o texto não menciona,
+e sai {{< var comb_so_texto >}}, que só aparece nas figuras. A união dos dois conjuntos tem
+exatamente {{< var n_comb_uniao >}} elementos, o que é consistente com o número declarado:
+o experimento provavelmente rodou todas, e uma linha se perdeu na lista do texto. Simulamos
+a união.
+
+## Achado 2: o coeficiente de variação é inerte
+
+Os testes considerados são equivariantes a locação e escala: somar uma constante às duas
+amostras, ou multiplicá-las por uma constante positiva, não altera o *p*-valor. Como o
+deslocamento entre as médias é definido em erros-padrão, a taxa de rejeição não depende de
+escala alguma; depende só da forma da população e de $(n_1, n_2, k, \alpha)$. O coeficiente
+de variação de {{< var cv_pop >}}% fixado pelo artigo, portanto, não altera um único
+resultado publicado. Isso é verificável e faz parte da bateria de testes automatizados do
+pacote, que confere a igualdade dos *p*-valores dos {{< var n_testes >}} testes sob uma
+transformação afim arbitrária.
+
+Duas consequências do artigo original ilustram o ponto. A exponencial tem assimetria
+{{< var exp_g1 >}} e curtose em excesso {{< var exp_g2 >}} qualquer que seja o seu
+parâmetro, de modo que o coeficiente de variação nunca controlou o grau de não normalidade
+dela. E a Weibull com parâmetro de forma {{< var weibull_forma >}}, como descrita no artigo, tem desvio-padrão do
+erro próximo de {{< var weibull_sigma_eps >}}, o que não corresponde a um coeficiente de
+variação de {{< var cv_pop >}}% em torno da média {{< var media_pop >}}; pela invariância,
+isso também não muda nada. A @sec-forma explora a consequência principal desse achado.
+
+## Achado 3: a lognormal é subdeterminada e colapsa para um parâmetro
+
+O artigo diz ter fixado os dois parâmetros da lognormal "de acordo com o coeficiente de
+variação", o que é uma equação para duas incógnitas. Pelo Achado 2, a ambiguidade se reduz a
+um único parâmetro relevante: a forma $\beta$, desvio-padrão na escala logarítmica. Se o
+coeficiente de variação de {{< var cv_pop >}}% fosse levado ao pé da letra, teríamos
+$\beta \approx$ {{< var beta_cv10 >}}, assimetria {{< var lognormal_cv10_g1 >}} e curtose
+em excesso {{< var lognormal_cv10_g2 >}}: uma distribuição quase normal, com erro tipo I
+próximo do nominal. O artigo, porém, publica taxas como {{< var pub_lognormal_5x5_satt >}}%
+para t(Satt) em $(5, 5)$ e {{< var pub_lognormal_5x20_glmin >}}% para t(Glmin) em
+$(5, 20)$, ambas a 5%, que pedem uma população fortemente assimétrica.
+
+Estimamos $\beta$ por varredura: {{< var n_betas_varridos >}} valores entre
+{{< var beta_varredura_min >}} e {{< var beta_varredura_max >}}, com refinamento perto do
+mínimo, minimizando a soma dos quadrados das discrepâncias (SSE) contra as
+{{< var n_celulas_lognormal >}} células lognormais das Tabelas 1 e 2 simultaneamente
+(@fig-beta). O poder em $k = 1$ é muito mais sensível a $\beta$ do que o erro tipo I, e por
+isso a Tabela 2 domina o ajuste: só pela Tabela 1 a curva de SSE é quase plana. O mínimo
+conjunto está em $\beta^* =$ {{< var beta_lognormal >}} (faixa
+{{< var beta_faixa_lo >}} a {{< var beta_faixa_hi >}}), com assimetria
+{{< var lognormal_g1 >}} e curtose em excesso {{< var lognormal_g2 >}}: praticamente o
+extremo oposto do que o coeficiente de variação literal daria.
+
+O ajuste, contudo, não é bom no nível do ruído. O SSE mínimo, {{< var sse_conjunto >}},
+é {{< var razao_sse_piso >}} vezes o valor esperado se as taxas verdadeiras fossem iguais
+({{< var piso_ruido_conjunto >}}), ou {{< var dp_acima_piso >}} desvios-padrão acima dele.
+A família lognormal($\beta$) não reproduz a Tabela 2 no nível do erro Monte Carlo, e a faixa
+de $\beta$ acima mede só esse erro, condicionada ao modelo: ela subestima a incerteza sobre
+$\beta$ e não deve ser lida como intervalo de confiança. Usamos $\beta^*$ na reprodução
+final, onde a lognormal tem {{< var lognormal_concorda_t1 >}} células dentro do intervalo na
+Tabela 1 e {{< var lognormal_concorda_t2 >}} na Tabela 2.
+
+![Soma dos quadrados das discrepâncias (escala log) entre as células lognormais simuladas e publicadas em função de $\beta$, por tabela e conjunta. O painel da esquerda usa o mapeamento nominal das colunas; o da direita, a hipótese alternativa do Achado 4. As linhas tracejadas marcam o piso de ruído e as estrelas, os mínimos.](figuras/achado3.png){#fig-beta width=100%}
+
+## Achado 4: a coluna t(Glmin) não se comporta como graus de liberdade mínimos
+
+Com $n_1 = n_2 = 5$, o *t* com graus de liberdade mínimos usa
+$\nu =$ {{< var gl_glmin_5x5 >}} e valor crítico {{< var t_crit_glmin_5x5 >}}, contra
+{{< var t_crit_agrupado_5x5 >}} para $\nu =$ {{< var gl_agrupado_5x5 >}}; sob normalidade,
+a sua taxa de erro tipo I deveria ficar bem abaixo do nominal. É o que a simulação mostra: a
+5%, entre {{< var glmin_normal5_sim_min >}}% e {{< var glmin_normal5_sim_max >}}% sob a
+normal. O artigo, porém, publica entre {{< var glmin_normal5_pub_min >}}% e
+{{< var glmin_normal5_pub_max >}}%, e {{< var normal_t1_fora_glmin >}} das
+{{< var normal_t1_fora >}} células normais da Tabela 1 que caem fora do intervalo são dessa
+coluna. Mais revelador: sob a normal a 5%, t(Satt) e t(Glmin) publicados coincidem
+exatamente em {{< var comb_empate_satt_glmin >}}
+({{< var pub_satt_5x5 >}}% e {{< var pub_glmin_5x5 >}}% em $(5, 5)$) e se separam só em
+$(5, 20)$ ({{< var pub_satt_5x20 >}}% e {{< var pub_glmin_5x20 >}}%).
+
+Esse padrão sugere o *t* clássico com variância agrupada: com $n_1 = n_2$ a sua estatística
+é algebricamente idêntica à de Welch, e os graus de liberdade quase coincidem. O próprio
+artigo menciona "as aproximações de Satterthwaite (1946) ou *t* de Student 'clássico'" ao
+descrever os testes. Para examinar a hipótese, simulamos também o *t* agrupado e
+confrontamos cada coluna publicada com os três candidatos (@tbl-achado4), deixando a
+lognormal de fora, porque o seu $\beta$ foi ajustado sob um dos mapeamentos.
+
+{{< include tabelas/achado4.md >}}
+
+: Confronto de cada coluna publicada com os três testes *t* simulados, sem a célula incoerente do Achado 5 e sem a lognormal: células dentro do IC de 99% do valor publicado e REQM em pontos percentuais. {#tbl-achado4}
+
+Com $n_1 \neq n_2$, o *t* agrupado é de longe o melhor candidato para t(Glmin)
+({{< var a4_dif_t_glmin_t_clas_conc >}} células, contra
+{{< var a4_dif_t_glmin_t_min_conc >}} do gl mínimo), mas é também o melhor para t(Satt)
+({{< var a4_dif_t_satt_t_clas_conc >}}, contra {{< var a4_dif_t_satt_t_satt_conc >}} de
+Welch). Os níveis, portanto, não distinguem as duas colunas publicadas entre si. Há ainda um
+argumento contra: com $n_1 = n_2$, nas mesmas amostras, o *t* agrupado rejeita sempre pelo
+menos tanto quanto Welch, porque as estatísticas coincidem e os graus de liberdade do
+agrupado são maiores. Se t(Satt) fosse Welch e t(Glmin) fosse o agrupado, t(Glmin) nunca
+deveria ficar abaixo de t(Satt) nessas células. No artigo, das {{< var sinal_n >}} células
+com $n_1 = n_2$ (sem a lognormal), t(Glmin) fica abaixo em {{< var sinal_menor >}}, acima em
+{{< var sinal_maior >}} e empata em {{< var sinal_igual >}} (teste do sinal,
+$p =$ {{< var sinal_p >}}). Nenhum pareamento de candidatos explica ao mesmo tempo os níveis
+e o padrão de sinais; a identificação da coluna t(Glmin) fica em aberto.
+
+## Achado 5: uma linha da Tabela 2 incompatível com a teoria
+
+Para a normal, o poder do *t* agrupado tem expressão exata pela distribuição *t* não central
+com {{< var a5_gl >}} graus de liberdade e parâmetro de não centralidade $k$. Na Tabela 2,
+em $(5, 5)$ com $k = 4$, o artigo publica a 5% valores próximos do teórico
+({{< var a5_teorico_5 >}}%), mas a 1% publica {{< var a5_t_satt_pub_1 >}}%,
+{{< var a5_t_glmin_pub_1 >}}% e {{< var a5_t_boot_pub_1 >}}% para os três testes, contra
+{{< var a5_teorico_1 >}}% teóricos e {{< var a5_t_satt_sim_1 >}}%,
+{{< var a5_t_glmin_sim_1 >}}% e {{< var a5_t_boot_sim_1 >}}% simulados (@tbl-achado5).
+Valores tão abaixo do poder em $k = 1$ da mesma tabela não são plausíveis; o mais provável é
+um erro tipográfico. Essa linha responde por boa parte do REQM da normal na Tabela 2
+(@tbl-concordancia) e, no Achado 4, retirá-la reduz o REQM do melhor candidato de
+{{< var a4_rmse_com_incoerente >}} para {{< var a4_rmse_sem_incoerente >}} pontos
+percentuais.
+
+{{< include tabelas/achado5.md >}}
+
+: Tabela 2 de Silva e Ferreira (2002), normal, $n_1 = n_2 = 5$, $k = 4$: valores publicados, simulados e poder teórico do *t* agrupado (%). {#tbl-achado5}
+
+# Por que a forma basta {#sec-forma}
+
+O Achado 2 é mais do que uma curiosidade sobre o artigo original: é ele que liga a
+reprodução à contribuição deste trabalho. Se a taxa de rejeição depende da população só
+pela forma, então as quatro distribuições de @silva2002robustez são quatro pontos
+arbitrários de um espaço de formas, e a pergunta certa não é "o teste é robusto para a
+exponencial?", mas "em que região do espaço de formas o teste é robusto?". As
+distribuições nomeadas não sequer amostram bem esse espaço: a lognormal estimada no Achado 3
+tem assimetria {{< var lognormal_g1 >}}, muito além da assimetria de {{< var g1_max >}} em que a
+grade termina, enquanto a Weibull usada fica perto da normal (assimetria
+{{< var weibull_g1 >}}, curtose em excesso {{< var weibull_g2 >}}).
+
+Parametrizar a forma por inteiro é impossível; parametrizá-la pelos dois primeiros momentos
+padronizados, $(\gamma_1, \gamma_2)$, é a aproximação natural, pela mesma razão que estes
+são os momentos que o pesquisador consegue estimar dos próprios dados. Se dois momentos
+bastam é uma pergunta empírica, e a validação em distribuições de fora da família de
+Fleishman (@sec-validacao) foi desenhada para respondê-la.
+
+## A reflexão e a metade negativa da assimetria
+
+Uma segunda simplificação reduz o domínio à metade. Refletir a população, $X \mapsto -X$,
+troca o sinal de $\gamma_1$ e preserva $\gamma_2$. Sob a hipótese nula as duas amostras vêm
+da mesma população, e refletir ambas troca o sinal da estatística de cada teste sem alterar
+o *p*-valor bilateral; nos testes de reamostragem, a distribuição de referência é refletida
+junto. Logo a **taxa de erro tipo I é exatamente invariante à reflexão**, e a grade pode se
+restringir a $\gamma_1 \geq 0$ sem perder nada para a fronteira de erro tipo I.
+
+No planejamento do trabalho, havíamos afirmado que o mesmo valeria para o poder. Isso é
+falso em geral. Com $k > 0$, refletir as duas amostras transforma o deslocamento $+k$ em
+$-k$: o poder contra $+k$ na população refletida é igual ao poder contra $-k$ na população
+original. Numa população assimétrica, deslocar o segundo grupo no sentido da cauda longa ou
+no sentido oposto não é a mesma coisa, e as duas taxas podem diferir. A verificação
+numérica que o pacote faz — refletir os dados e o deslocamento ao mesmo tempo e obter
+*p*-valores idênticos — é exatamente essa equivalência, e não a invariância do poder. Por
+isso, as fronteiras de robustez deste trabalho, que são de erro tipo I, valem para
+$\gamma_1$ de qualquer sinal, enquanto o poder reportado na grade refere-se a deslocamentos
+positivos em populações com $\gamma_1 \geq 0$; para $\gamma_1 < 0$, ele corresponde ao
+deslocamento no sentido oposto.
+
+# Métodos {#sec-metodos}
+
+## Os testes
+
+Os {{< var n_testes >}} testes comparados estão na @tbl-testes. Todos são bilaterais e
+devolvem *p*-valor; a decisão, em cada nível $\alpha$, é tomada depois, na análise. O *t*
+clássico entra porque é o candidato do Achado 4 e a referência de qualquer comparação. Os
+testes de Wilcoxon–Mann–Whitney e de Brunner–Munzel não testam igualdade de médias, mas
+igualdade de distribuições e $P(X < Y) = 1/2$, respectivamente. No nosso desenho a
+comparação é legítima: sob a hipótese nula as duas populações são idênticas e a alternativa
+é um deslocamento puro de locação, família em que as três hipóteses nulas coincidem. Fora
+dessa família a comparação deixaria de valer.
+
+| Teste | Estatística e referência | Tipo |
+|:---|:---|:---|
+| *t* clássico | variância agrupada, $\nu = n_1 + n_2 - 2$ | fechado |
+| *t* de Welch–Satterthwaite | variâncias separadas, $\nu$ de @satterthwaite1946 e @welch1947 | fechado |
+| *t* com gl mínimo | variâncias separadas, $\nu = \min(n_1 - 1, n_2 - 1)$ | fechado |
+| bootstrap de Manly | *t* agrupado contra os resíduos agrupados reamostrados [@manly2007] | reamostragem |
+| permutação | *t* agrupado contra os rótulos permutados | reamostragem |
+| Yuen | médias aparadas e variâncias winsorizadas [@yuen1974] | fechado |
+| bootstrap-*t* de Yuen | estatística de Yuen contra o bootstrap dos grupos centrados | reamostragem |
+| Wilcoxon–Mann–Whitney | postos, aproximação normal com correção de empates [@mann1947] | fechado |
+| Brunner–Munzel | Behrens–Fisher não paramétrico [@brunner2000] | fechado |
+
+: Os testes comparados. O aparamento de Yuen é de {{< var yuen_corte >}}% em cada cauda e os testes de reamostragem usam {{< var B_grade >}} reamostras. {#tbl-testes}
+
+Cada teste tem duas implementações no pacote: uma ingênua, com laço explícito sobre as
+repetições, e uma vetorizada sobre todas as repetições de uma vez. Testes automatizados
+exigem igualdade numérica entre as duas, e os testes fechados são conferidos contra as
+implementações do `scipy`. Também são verificadas a uniformidade do *p*-valor sob a hipótese
+nula normal, a invariância a locação e escala e a equivalência por reflexão da @sec-forma.
+
+## O sistema de Fleishman e a região viável
+
+O sistema de potências de @fleishman1978 gera uma variável com assimetria e curtose
+prescritas como polinômio cúbico de uma normal padrão,
+$$
+X = -c + bZ + cZ^2 + dZ^3, \qquad Z \sim N(0, 1),
+$$
+com $(b, c, d)$ resolvidos por Newton–Raphson a partir do sistema de momentos que impõe
+média zero, variância um e os valores-alvo de $(\gamma_1, \gamma_2)$; a variável é depois
+reescalada para média {{< var media_pop >}} e desvio-padrão {{< var desvio_pop >}}. O
+sistema não alcança toda a região teoricamente admissível $\gamma_2 \geq \gamma_1^2 - 2$
+[@headrick2010], e por isso a região viável foi mapeada numericamente antes de qualquer
+simulação: um ponto é viável se o solver converge, a partir de algum de vários pontos
+iniciais, para uma solução com $b > 0$. Quando há mais de uma solução, preferimos a que dá um
+polinômio monótono, isto é, uma transformação que preserva a ordem de $Z$.
+
+Os pontos candidatos formam uma grade com $\gamma_1$ de 0 a {{< var g1_max >}} em passos de
+{{< var passo_g1 >}} ({{< var n_valores_g1 >}} valores) e $\gamma_2$ do limite teórico
+até {{< var g2_max >}} em passos de {{< var passo_g2 >}}. Dos
+{{< var n_pontos_candidatos >}} candidatos, {{< var n_pontos_viaveis >}} são viáveis e {{< var n_pontos_inviaveis >}} não
+(@fig-regiao). Em {{< var n_nao_monotonos >}} pontos viáveis só se encontrou solução não
+monótona; eles entram na grade, e o efeito de retirá-los do metamodelo é avaliado à parte. A
+borda viável inferior fica acima do limite teórico, e o afastamento cresce com $\gamma_1$:
+na normal ($\gamma_1 = 0$), o menor $\gamma_2$ viável da grade é
+{{< var g2_min_viavel_simetrica >}}.
+
+![Região viável do sistema de Fleishman na grade de candidatos em $(\gamma_1, \gamma_2)$, com o limite teórico $\gamma_2 = \gamma_1^2 - 2$ e as distribuições de Silva e Ferreira (2002) que cabem no gráfico.](figuras/regiao_viavel.png){#fig-regiao width=75%}
+
+## A grade de simulação
+
+Cada um dos {{< var n_pontos_viaveis >}} pontos viáveis é simulado nas
+{{< var n_combinacoes >}} combinações amostrais da reprodução, o que dá
+{{< var n_blocos_grade >}} blocos; a validação externa (@sec-validacao) acrescenta
+{{< var n_blocos_validacao >}} blocos, num total de {{< var n_blocos_total >}}. A unidade
+de trabalho é o bloco (população, $n_1$, $n_2$): as amostras são geradas uma única vez e
+alimentam os {{< var n_testes >}} testes e os {{< var n_k >}} valores de $k$, de
+{{< var k_min >}} a {{< var k_max >}}, porque o deslocamento é aditivo. As comparações
+entre testes e entre valores de $k$ são, assim, pareadas, e o ruído Monte Carlo comum se
+cancela. Qualquer nível $\alpha$ sai depois, das matrizes de *p*-valores gravadas por bloco.
+
+Usamos {{< var n_rep_grade >}} repetições por bloco, contra {{< var n_rep_reproducao >}}
+na reprodução, porque estimar uma curva de nível exige mais precisão do que estimar um
+ponto: perto de 5%, o erro-padrão de uma taxa cai de {{< var ep_taxa_reproducao >}} para
+{{< var ep_taxa_grade >}} ponto percentual, e é esse ruído que se propaga para a posição da
+fronteira. Os testes de reamostragem usam {{< var B_grade >}} reamostras. No bootstrap de
+Manly e no bootstrap-*t* de Yuen a distribuição de referência não depende do deslocamento e
+é calculada uma vez por bloco; na permutação ela muda com $k$ e é recalculada.
+
+Cada bloco tem a sua semente, derivada por `numpy.random.SeedSequence` de uma semente raiz
+fixa e de um *hash* do identificador do bloco, nunca da ordem de execução. O resultado não
+depende do número de processos, um bloco reexecutado isoladamente se reproduz byte a byte e
+uma execução interrompida pode ser retomada sem corromper nada. Os testes de reamostragem
+consomem fluxos filhos próprios, de modo que acrescentar um teste não altera os resultados
+dos demais.
+
+## O metamodelo
+
+Para cada teste, combinação $(n_1, n_2)$ e nível $\alpha \in \{5\%, 1\%\}$ — ao todo
+{{< var n_ajustes >}} ajustes — modelamos o número de rejeições em $k = 0$ nas
+{{< var n_rep_grade >}} repetições de cada ponto como resposta binomial de um modelo linear
+generalizado com ligação probit. O preditor é uma base de *splines* cúbicas de regressão em
+produto tensorial, $\mathrm{te}(\mathrm{cr}(\gamma_1), \mathrm{cr}(\gamma_2))$, com $d$
+graus de liberdade em cada direção. A base tensorial já gera o vetor constante, de modo que
+o modelo não leva intercepto separado: com ele, o desenho teria uma coluna redundante. O
+valor de $d$ é escolhido pelo menor AIC em {{< var graus_spline >}}. Quando a dispersão de
+Pearson (qui-quadrado de Pearson sobre os graus de liberdade residuais) passa de
+{{< var limite_dispersao >}}, o ajuste é refeito com escala quase-binomial igual a essa
+dispersão, o que mantém os coeficientes e infla a sua covariância. Separação perfeita e não
+convergência não interrompem o procedimento: são registradas como aviso no ajuste.
+
+A taxa prevista é classificada pelo critério liberal de @bradley1978: robusta se está em
+$[0{,}5\alpha;\, 1{,}5\alpha]$ (bordas incluídas), isto é,
+[{{< var bradley_lo_5 >}}%; {{< var bradley_hi_5 >}}%] para $\alpha = 5\%$ e
+[{{< var bradley_lo_1 >}}%; {{< var bradley_hi_1 >}}%] para $\alpha = 1\%$; liberal acima
+e conservadora abaixo. A fronteira de robustez é o par de curvas de nível
+$0{,}5\alpha$ e $1{,}5\alpha$ da taxa prevista, e registramos qual delas limita a região
+robusta de cada teste: uma fronteira de liberalidade e uma de conservadorismo não significam
+a mesma coisa para quem vai usar o teste.
+
+As curvas são traçadas numa malha regular de passos {{< var passo_malha_g1 >}} em
+$\gamma_1$ e {{< var passo_malha_g2 >}} em $\gamma_2$ (nas figuras,
+{{< var passo_fig_g1 >}} e {{< var passo_fig_g2 >}}, por custo), recortada pela borda
+viável inferior. Essa borda é a interpolação linear, entre colunas vizinhas da grade, do
+menor $\gamma_2$ viável de cada coluna. Como a borda é convexa, a corda fica acima dela: o
+recorte é conservador, nunca inclui pontos fora da região viável, mas pode omitir uma faixa
+estreita de pontos viáveis junto à borda, entre colunas. A incerteza das curvas vem de um
+*bootstrap* paramétrico dos coeficientes: sorteamos {{< var n_boot_banda >}} vetores da
+normal multivariada com a média e a covariância estimadas e, em cada ponto da malha,
+registramos a fração dos sorteios em que o ponto é robusto. As curvas em que essa fração
+vale {{< var banda_lo >}}% e {{< var banda_hi >}}% delimitam a banda.
+
+## Validação fora da amostra {#sec-validacao}
+
+A validação tem dois níveis. No primeiro, {{< var frac_retidos >}}% dos pontos viáveis
+({{< var n_retidos >}} de {{< var n_pontos_viaveis >}}) são sorteados com semente
+{{< var semente_retidos >}} e retidos: os mesmos para todos os ajustes, e nunca usados em
+ajuste algum, nem na análise de sensibilidade. Os {{< var n_treino >}} pontos restantes são
+o treino. Em cada ponto retido comparamos a classe prevista pelo metamodelo com a classe da
+taxa observada.
+
+No segundo nível, o metamodelo é confrontado com {{< var n_populacoes_externas >}}
+populações que não pertencem à família de Fleishman (@tbl-externas): as {{< var n_externas_artigo >}} do artigo
+original e {{< var n_externas_novas >}} outras, das famílias *t* de Student, gama e beta. O metamodelo prevê a classe
+a partir só dos $(\gamma_1, \gamma_2)$ teóricos de cada população, e a simulação direta, com
+o mesmo desenho da grade, diz se acertou. Destas, {{< var n_externas_dominio >}} estão dentro
+do domínio da grade; as outras {{< var n_externas_fora_dominio >}} exigem extrapolação e são
+reportadas à parte, sem entrar na acurácia. Um erro sistemático numa família indicaria que
+dois momentos não bastam, o que seria uma conclusão por si.
+
+{{< include tabelas/externas.md >}}
+
+: Populações da validação externa, com assimetria e curtose em excesso teóricas e a posição em relação ao domínio da grade. {#tbl-externas}
+
+Reportamos duas acurácias. A estrita conta acerto quando a classe prevista é igual à
+classe da taxa observada. Como a taxa observada tem erro Monte Carlo, um ponto cuja taxa
+verdadeira está perto de uma das bordas de Bradley pode cair do outro lado por acaso; a
+acurácia tolerante só conta erro quando o intervalo de confiança de 99% da taxa observada
+[@clopper1934] está inteiro numa classe diferente da prevista.
+
+# Resultados {#sec-resultados}
+
+::: {.callout-note}
+Resultados da grade: preenchidos após a execução.
+:::
+
+# Discussão e limitações {#sec-discussao}
+
+::: {.callout-note}
+Discussão: redigida após a execução da grade.
+:::
+
+# Conclusão {#sec-conclusao}
+
+::: {.callout-note}
+Conclusão: redigida após a execução da grade.
+:::
+
+# Disponibilidade {#sec-disponibilidade}
+
+O código, os dados transcritos das tabelas de @silva2002robustez, as saídas e o texto deste
+artigo estão no repositório público
+<https://github.com/bonijoao/robustez-dois-grupos>. O ambiente é gerenciado pelo `uv`, com
+as versões travadas em `uv.lock`, e os testes automatizados rodam com `uv run pytest`. Os
+resultados brutos, um arquivo Parquet com a matriz de *p*-valores por bloco, não vão para o
+repositório, mas são regenerados deterministicamente pelas sementes descritas na
+@sec-metodos.
+
+A sequência de comandos da reprodução, com os parâmetros usados, está no `README.md` e em
+`saidas/reproducao/LEIAME.md`. A grade e as fronteiras são regeneradas, na raiz do
+repositório, por:
+
+```
+uv sync
+uv run python -m robustez2m.cli regiao-viavel
+uv run python -m robustez2m.cli grade
+uv run python -m robustez2m.cli validacao
+uv run python -m robustez2m.cli resumo --pasta resultados/grade \
+    --saida saidas/grade/resumo_grade.parquet
+uv run python -m robustez2m.cli resumo --pasta resultados/validacao \
+    --saida saidas/grade/resumo_validacao.parquet
+uv run python -m robustez2m.cli fronteira
+uv run python -m robustez2m.cli artigo-dados --saida artigo
+quarto render artigo/artigo.qmd --to pdf
+```
+
+O penúltimo comando recalcula todas as variáveis, tabelas e figuras citadas no texto a
+partir das saídas; nenhum número deste artigo foi digitado à mão.
+
+# Referências {.unnumbered}
+
+::: {#refs}
+:::
