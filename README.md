@@ -25,6 +25,27 @@ varredura com k = 1 e 4, por causa de `--pasta-k`):
 Os resultados brutos (`resultados/`, um Parquet por bloco) não vão para o Git. Os testes
 rodam com `uv run pytest`.
 
+## Grade, fronteiras e artigo
+
+A grade de Fleishman, a validação externa, as fronteiras e os dados do artigo são
+regenerados, na raiz do repositório, por:
+
+    uv sync
+    uv run python -m robustez2m.cli regiao-viavel
+    uv run python -m robustez2m.cli grade
+    uv run python -m robustez2m.cli validacao
+    uv run python -m robustez2m.cli resumo --pasta resultados/grade --saida saidas/grade/resumo_grade.parquet
+    uv run python -m robustez2m.cli resumo --pasta resultados/validacao --saida saidas/grade/resumo_validacao.parquet
+    uv run python -m robustez2m.cli fronteira
+    uv run python -m robustez2m.cli artigo-dados --saida artigo
+    quarto render artigo/artigo.qmd --to pdf
+
+O comando `artigo-dados` recalcula todas as variáveis, tabelas e figuras citadas no texto a
+partir das saídas; nenhum número do artigo é digitado à mão. A regra de decisão para uma
+população dentro do domínio é consultada assim (exemplo com γ₁ = 1 e γ₂ = 5):
+
+    uv run python -m robustez2m.cli regra --g1 1 --g2 5 --n1 5 --n2 60 --alfa 0.05
+
 ## Fluxo de números aleatórios
 
 Cada bloco tem semente derivada do seu identificador e consome o gerador na ordem x1, x2 e
@@ -33,4 +54,4 @@ devem usar fluxos filhos próprios (`SeedSequence.spawn`), sem tocar nesse consu
 
 ## Artigo
 
-O artigo está em `artigo/` (Quarto, PDF versionado). Para regenerar: `uv run python -m robustez2m.cli artigo-dados --saida artigo` e `quarto render artigo/artigo.qmd --to pdf`. Dentro de uma worktree em `.worktrees/` o Quarto não reconhece o projeto por causa do diretório oculto no caminho; o contorno, com os comandos exatos, está em `artigo/LEIAME.md`.
+O artigo está em `artigo/` (Quarto, PDF versionado). Dentro de uma worktree em `.worktrees/` o Quarto não reconhece o projeto por causa do diretório oculto no caminho; o contorno, com os comandos exatos, está em `artigo/LEIAME.md`.
