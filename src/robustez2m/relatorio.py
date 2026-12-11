@@ -12,6 +12,7 @@ from math import sqrt  # noqa: E402
 from scipy.stats import binomtest, norm  # noqa: E402
 
 from . import analise, execucao, referencia  # noqa: E402
+from .formato import virgula_nos_eixos  # noqa: E402
 
 # Mapeamento nominal (primário): cada coluna publicada vai ao teste de mesmo nome.
 MAPA_PRIMARIO = {"t_satt": "t_satt", "t_glmin": "t_min", "t_boot": "manly"}
@@ -21,6 +22,9 @@ MAPA_PADRAO = MAPA_PRIMARIO
 ORDEM_DIST = ["normal", "exponencial", "lognormal", "weibull"]
 N_REP_ARTIGO = 2000
 LIMITE_INCOERENTE = 10.0
+_NOME_DIST = {"normal": "normal", "exponencial": "exponencial", "lognormal": "lognormal",
+              "weibull": "Weibull"}
+_NOME_MAPA = {"primario": "nominal", "alternativo": "alternativo"}
 _ROTULO = {"t_satt": "t(Satt)", "t_glmin": "t(Glmin)", "t_boot": "t(Boot)",
            "t_min": "t(Glmin)", "manly": "t(Boot)"}
 
@@ -145,10 +149,12 @@ def figura1(resumo: pd.DataFrame, caminho: Path, n1: int = 5, n2: int = 60) -> N
         for d in ORDEM_DIST:
             s = r[(r.teste == t) & (r.dist == d)].sort_values("k")
             if len(s):
-                ax.plot(s.k, s.taxa, marker="o", label=d)
+                ax.plot(s.k, s.taxa, marker="o", label=_NOME_DIST.get(d, d))
         ax.axhline(5, color="gray", linestyle="--", linewidth=1)
-        ax.set_title(f"{nome} (n1={n1}, n2={n2}, 5%)")
+        ax.set_title(nome)
         ax.set_xlabel("Diferenças padronizadas (k)")
+        ax.set_xticks(range(5))
+    virgula_nos_eixos(*eixos)
     eixos[0].set_ylabel("Taxa de rejeição (%)")
     eixos[0].legend()
     fig.tight_layout()
@@ -167,8 +173,10 @@ def figura2(resumo: pd.DataFrame, caminho: Path, n1: int = 5, n2: int = 60) -> N
             if len(s):
                 ax.plot(s.k, s.taxa, marker="o", label=nome)
         ax.axhline(5, color="gray", linestyle="--", linewidth=1)
-        ax.set_title(f"{d} (n1={n1}, n2={n2}, 5%)")
+        ax.set_title(_NOME_DIST.get(d, d))
         ax.set_xlabel("Diferenças padronizadas (k)")
+        ax.set_xticks(range(5))
+    virgula_nos_eixos(*eixos)
     eixos[0].set_ylabel("Taxa de rejeição (%)")
     eixos[0].legend()
     fig.tight_layout()
@@ -746,12 +754,13 @@ def gerar_achado3(pasta: Path, saida: Path,
         m = d.loc[d["sse"].idxmin()]
         minimos[nome] = m
         ax.plot(d["beta"], d["sse"], marker="o", ms=3, color=cor,
-                label=f"{nome} ({', '.join(f'{k}->{v}' for k, v in mapas[nome].items())})")
+                label=f"{_NOME_MAPA.get(nome, nome)} ({', '.join(f'{k} → {v}' for k, v in mapas[nome].items())})")
         ax.plot([m["beta"]], [m["sse"]], marker="*", ms=14, color=cor, mec="k")
     ax.set_yscale("log")
-    ax.set_xlabel("beta (desvio-padrao na escala log)")
-    ax.set_ylabel("SSE (p.p.^2), Tabela 1 lognormal")
+    ax.set_xlabel("β (desvio-padrão na escala logarítmica)")
+    ax.set_ylabel("SQD (p.p.²), Tabela 1 lognormal")
     ax.legend(fontsize=7)
+    virgula_nos_eixos(ax)
     fig.tight_layout()
     fig.savefig(saida / "achado3.png", dpi=150)
     plt.close(fig)
@@ -920,10 +929,11 @@ def _figura_conjunta(cj: dict[str, pd.DataFrame], res: dict, mapas, caminho: Pat
             ax.plot([r["beta"]], [r["sse"]], marker="*", ms=14, color=cor, mec="k")
             ax.axhline(r["piso"], color=cor, ls="--", lw=0.8, alpha=0.7)
         ax.set_yscale("log")
-        ax.set_xlabel("beta (desvio-padrao na escala log)")
-        ax.set_title(f"mapeamento {nome}", fontsize=9)
-        ax.legend(fontsize=7, title="tracejado = piso de ruido", title_fontsize=7)
-    eixos[0].set_ylabel("SSE (p.p.^2), celulas lognormais")
+        ax.set_xlabel("β (desvio-padrão na escala logarítmica)")
+        ax.set_title(f"mapeamento {_NOME_MAPA.get(nome, nome)}", fontsize=9)
+        ax.legend(fontsize=7, title="tracejado: piso de ruído", title_fontsize=7)
+    virgula_nos_eixos(*(eixos if len(cj) > 1 else [eixos]))
+    eixos[0].set_ylabel("SQD (p.p.²), células lognormais")
     fig.tight_layout()
     fig.savefig(caminho, dpi=150)
     plt.close(fig)

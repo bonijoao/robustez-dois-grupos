@@ -118,6 +118,7 @@ def figura(reg: pd.DataFrame, caminho) -> None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    from .formato import cientifica_br, virgula_nos_eixos
     from .geradores import Exponencial, LogNormal, Normal, Weibull
 
     fig, ax = plt.subplots(figsize=(7.5, 6.3))
@@ -126,7 +127,7 @@ def figura(reg: pd.DataFrame, caminho) -> None:
     ax.scatter(v.g1, v.g2, s=14, c="#1f77b4", label="viável", zorder=3)
     xs = np.linspace(0, reg.g1.max(), 200)
     ax.plot(xs, xs**2 - 2, "k--", lw=1, label="limite teórico γ₂ = γ₁² − 2", zorder=1)
-    marcas = [("normal", Normal()), ("exponencial", Exponencial()), ("weibull(2)", Weibull(2.0))]
+    marcas = [("normal", Normal()), ("exponencial", Exponencial()), ("Weibull (2)", Weibull(2.0))]
     for nome, p in marcas:
         ax.scatter([p.assimetria], [p.curtose], marker="*", s=170, c="#d62728",
                    edgecolors="k", zorder=5)
@@ -134,10 +135,10 @@ def figura(reg: pd.DataFrame, caminho) -> None:
     ln = LogNormal(1.56)
     ax.scatter([], [], marker="*", s=90, c="#d62728", edgecolors="k", label="distribuições do artigo")
     ax.plot([], [], " ", label=f"lognormal(1,56) fora do gráfico (γ₁ ≈ {ln.assimetria:.0f}, "
-                               f"γ₂ ≈ {ln.curtose:.1e})")
+                               f"γ₂ ≈ {cientifica_br(ln.curtose)})")
     ax.set_xlabel("Assimetria (γ₁)")
     ax.set_ylabel("Curtose em excesso (γ₂)")
-    ax.set_title("Região viável do sistema de Fleishman")
+    virgula_nos_eixos(ax)
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=2, fontsize=8, frameon=False)
     fig.tight_layout()
     fig.savefig(caminho, dpi=150)

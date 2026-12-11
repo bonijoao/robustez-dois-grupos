@@ -345,8 +345,7 @@ Das {{< var n_celulas_total >}} células publicadas, {{< var n_concorda_total >}
 (@tbl-concordancia). A diferença em relação ao valor esperado, de
 {{< var pct_concorda_esperada >}}%, concentra-se em células específicas. Parte dela decorre
 dos problemas descritos nas seções seguintes: o parâmetro da lognormal, a identidade da coluna
-t(Glmin) e uma linha incoerente da T2. Na exponencial, {{< var exp_t2_fora >}} das
-{{< var exp_t2_n >}} células da T2 ficaram fora do intervalo, {{< var exp_t2_fora_manly >}}
+t(Glmin) e uma linha incoerente da T2. Na exponencial, {{< var exp_t2_fora >}} das {{< var exp_t2_n >}} células da T2 ficaram fora do intervalo, {{< var exp_t2_fora_manly >}}
 delas na coluna t(Boot), em que o bootstrap de Manly simulado diverge do publicado sem causa
 identificada. Em $(5, 20)$, a 1% e com $k = 1$, por exemplo, a taxa simulada foi de
 {{< var exp_manly_ex_sim >}}%, contra {{< var exp_manly_ex_pub >}}% publicados. Na Weibull, a
@@ -371,11 +370,11 @@ enquanto t(Boot) permanece próximo dele, o que concorda com a conclusão de
 
 O texto do artigo lista {{< var n_comb_texto_artigo >}} combinações,
 {{< var comb_texto_artigo >}}, e declara que foram simuladas
-{{< var n_comb_declarado_artigo >}}. A T1 apresenta {{< var n_comb_tabela_artigo >}}
-combinações, mas um conjunto diferente: {{< var comb_tabela_artigo >}}. A combinação
-{{< var comb_so_tabela >}} consta da tabela e não do texto, e {{< var comb_so_texto >}}
-consta do texto e das figuras, mas não da tabela. A união dos dois conjuntos tem exatamente
-{{< var n_comb_uniao >}} elementos, número igual ao declarado, o que indica que todas as
+{{< var n_comb_declarado_artigo >}}. A T1 apresenta
+{{< var n_comb_tabela_artigo >}} combinações, mas um conjunto diferente: {{< var comb_tabela_artigo >}}. A combinação
+{{< var comb_so_tabela >}} consta da tabela e não do texto, e a combinação
+{{< var comb_so_texto >}} consta do texto e das figuras, mas não da tabela. A união dos dois
+conjuntos tem exatamente {{< var n_comb_uniao >}} elementos, número igual ao declarado, o que indica que todas as
 combinações foram simuladas e que uma delas foi omitida da lista do texto. Na reprodução,
 simulou-se a união.
 
@@ -667,8 +666,7 @@ estrita de {{< var extrap_beta_estrita >}}% e tolerante de
 {{< var extrap_beta_tolerante >}}%, de modo que a extrapolação das *splines* a curta
 distância é aceitável. Seus {{< var extrap_beta_n_erros_tol >}} erros pelo critério tolerante
 ocorreram nos seguintes casos: {{< var extrap_beta_erros_tol >}}. A lognormal, muito além do
-domínio, teve acurácias de {{< var extrap_lognormal_estrita >}}% e
-{{< var extrap_lognormal_tolerante >}}%, e em todas as {{< var extrap_lognormal_n >}}
+domínio, teve acurácias de {{< var extrap_lognormal_estrita >}}% e {{< var extrap_lognormal_tolerante >}}%, e em todas as {{< var extrap_lognormal_n >}}
 previsões o metamodelo forneceu taxas de 0% ou de 100%. Para populações dessa natureza, o
 metamodelo não é aplicável.
 

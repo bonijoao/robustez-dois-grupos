@@ -340,7 +340,8 @@ def variaveis_reproducao(pasta: Path) -> tuple[dict[str, str], dict[str, str]]:
 
     a4 = pd.read_csv(pasta / "achado4.csv")
     s = a4[a4.amostra == "sem celulas incoerentes"]
-    nomes_cand = {"t_clas": "t agrupado", "t_satt": "Welch–Satterthwaite", "t_min": "gl mínimo"}
+    nomes_cand = {"t_clas": "t clássico", "t_satt": "t de Welch–Satterthwaite",
+                  "t_min": "t com gl mínimo"}
     linhas = []
     for sub in ["n1=n2", "n1≠n2"]:
         for col in ["t_satt", "t_glmin"]:
@@ -670,10 +671,10 @@ def variaveis_fronteira(pasta: Path) -> tuple[dict[str, str], dict[str, str], li
         v["n_ajustes_quase"] = inteiro(n_quase)
         lim_d = num(fronteira.LIMITE_DISPERSAO, 1)
         v["frase_quase"] = (
-            f"nenhum ajuste teve dispersão de Pearson acima de {lim_d}, e a escala "
-            "quase-binomial não precisou ser acionada" if n_quase == 0 else
+            f"nenhum ajuste apresentou dispersão de Pearson acima de {lim_d}, e a escala "
+            "quase-binomial não foi necessária" if n_quase == 0 else
             f"em {inteiro(n_quase)} {'ajuste' if n_quase == 1 else 'ajustes'} a dispersão "
-            f"de Pearson passou de {lim_d}, e a escala quase-binomial foi acionada")
+            f"de Pearson excedeu {lim_d}, e a escala quase-binomial foi adotada")
         for dd in fronteira.GRAUS:
             v[f"n_ajustes_d{dd}"] = inteiro(int((a["df"] == dd).sum()))
         if "robusto" in a.columns:

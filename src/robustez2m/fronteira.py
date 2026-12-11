@@ -684,6 +684,8 @@ def figura_fronteira(ajustes: list[Ajuste], malha: pd.DataFrame, externas: pd.Da
     from matplotlib.lines import Line2D
     from matplotlib.patches import Patch
 
+    from .formato import virgula_nos_eixos
+
     aj = _do_combo(ajustes, n1, n2, alfa)
     ordem = {t: i for i, t in enumerate(TESTES_ROTULOS)}
     aj = sorted(aj, key=lambda a: ordem.get(a.teste, 99))
@@ -704,10 +706,11 @@ def figura_fronteira(ajustes: list[Ajuste], malha: pd.DataFrame, externas: pd.Da
         fracoes.append(fr)
     for ax in eixos.ravel()[len(aj):]:
         ax.axis("off")
+    virgula_nos_eixos(*eixos.ravel())
     for ax in eixos[-1]:
-        ax.set_xlabel("γ₁ (assimetria)")
+        ax.set_xlabel("Assimetria (γ₁)")
     for ax in eixos[:, 0]:
-        ax.set_ylabel("γ₂ (curtose excessiva)")
+        ax.set_ylabel("Curtose em excesso (γ₂)")
     leg = [Patch(color=COR_CLASSES["conservador"], label="conservador"),
            Patch(color=COR_CLASSES["robusto"], label="robusto"),
            Patch(color=COR_CLASSES["liberal"], label="liberal"),
@@ -717,8 +720,7 @@ def figura_fronteira(ajustes: list[Ajuste], malha: pd.DataFrame, externas: pd.Da
            Line2D([], [], marker="o", mfc="none", mec="k", ls="", label="externa: acerto"),
            Line2D([], [], marker="x", color="k", ls="", label="externa: erro")]
     fig.legend(handles=leg, loc="lower center", ncol=4, fontsize=8, frameon=False)
-    fig.suptitle(f"Fronteiras de robustez: n₁ = {n1}, n₂ = {n2}, α = {_virgula(100 * alfa)}%", fontsize=11)
-    fig.tight_layout(rect=(0, 0.08, 1, 0.97))
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
     fig.savefig(caminho, dpi=150)
     plt.close(fig)
     return fracoes
